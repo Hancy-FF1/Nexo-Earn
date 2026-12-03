@@ -96,14 +96,27 @@ Object.entries(QS).forEach(([name, q]) => {
 });
 
 LOAD.overview = async () => {
-  const U = collection(db, "users"), cnt = async (c, v) => (await getCountFromServer(query(collection(db, c), where("status", "==", v)))).data().count;
   try {
-    const [a, act, tick, ...p] = await Promise.all([getAggregateFromServer(U, { n: count(), b: sum("availableBalance"), p: sum("pendingBalance") }),
-      getCountFromServer(query(U, where("accountStatus", "==", "active"))), getCountFromServer(query(U, where("blueTick", "==", true))),
-      cnt("campaignSubmissions", "pending"), cnt("referrals", "pending"), cnt("memberships", "pending"), cnt("withdrawals", "pending")]);
-    const d = a.data(); $("c1").textContent = d.n; $("c2").textContent = act.data().count; $("c3").textContent = tick.data().count; $("c4").textContent = d.b + d.p;
-    p.forEach((v, i) => ($("c" + (5 + i)).textContent = v));
-  } catch (e) { say("Could not load overview: " + e.code); }
+    // Read documents and calculate the overview in the browser. This avoids
+    // aggregate-query/index precondition errors on projects without indexes.
+    const names = ["users", "campaignSubmissions", "referrals", "memberships", "withdrawals"];
+    const snaps = await Promise.all(names.map((name) => getDocs(collection(db, name))));
+    const rows = snaps.map((snap) => snap.docs.map((doc) => doc.data()));
+    const users = rows[0];
+    const totalUsers = users.length;
+    const activeUsers = users.filter((u) => u.accountStatus === "active").length;
+    const blueTickUsers = users.filter((u) => u.blueTick === true).length;
+    const liabilities = users.reduce((sum, u) => sum + Number(u.availableBalance || 0) + Number(u.pendingBalance || 0), 0);
+    const pending = rows.slice(1).map((items) => items.filter((item) => item.status === "pending").length);
+    $("c1").textContent = totalUsers;
+    $("c2").textContent = activeUsers;
+    $("c3").textContent = blueTickUsers;
+    $("c4").textContent = liabilities.toLocaleString("en-IN");
+    pending.forEach((value, index) => { $("c" + (5 + index)).textContent = value; });
+  } catch (e) {
+    console.error("Admin overview load failed:", e);
+    say("Could not load overview: " + (e.code || e.message || "unknown-error"));
+  }
 };
 let users = [];
 function drawUsers() { const f = $("q").value.toLowerCase(), b = $("ulist"); b.textContent = "";
