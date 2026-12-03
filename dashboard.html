@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>NEXO Studio</title><meta name="theme-color" content="#f7f7f8"><link rel="stylesheet" href="css/style.css">
+</head><body>
+<header class="top"><div><div class="logo" id="ttl">NEXO <b>Studio</b> 🇳🇵</div><div class="mut small" id="sub">Your creator workspace</div></div>
+  <button class="pill" id="bell" style="background:#ede7fe;color:#8b5cf6">🔔</button></header>
+<main class="wrap">
+  <div id="verify" class="banner hide">Please verify your email. <a href="#" id="resend">Resend email</a> · <a href="#" id="reload">I verified</a></div>
+  <div id="ann" class="banner hide"></div><div id="msg" class="msg"></div>
+
+  <section id="t_home">
+    <div class="tile"><div class="av" id="av">N</div><div class="tx"><b id="nm">…</b> <span id="tick" class="tick hide">✔</span><br><span class="mut small" id="handle"></span></div><button class="pill" data-go="acct">Edit</button></div>
+    <div class="qt"><button data-go="earn"><i>💳</i>Balance</button><button data-go="camp"><i>🎬</i>Campaigns</button><button id="qRef"><i>🎁</i>Referral</button><button id="qTick"><i>✔</i>Blue Tick</button></div>
+    <div class="bal"><div class="small mut">Available to withdraw</div><div class="big2"><span class="small mut">NPR</span> <span id="bal">0</span></div>
+      <div class="sub" style="margin:10px 0 14px"><span>Total earned<b>NPR <span id="tot">0</span></b></span><span>Locked<b>NPR <span id="pen">0</span></b></span></div>
+      <button class="btn wide" id="wbtn" disabled>Minimum not reached</button><p class="mut small" id="wnote" style="text-align:center;margin-top:8px"></p></div>
+    <div class="two"><button data-go="earn">📊 Analytics</button><button data-go="hist">🕘 History</button></div>
+    <div class="tile pink"><div class="ic">🎁</div><div class="tx"><h3>Invite &amp; Earn</h3><span class="mut small">Earn NPR <span id="invAmt">50</span> for every verified friend</span></div><button class="pill" id="inv">Invite</button></div>
+    <div class="tile blue"><div class="ic b">✔</div><div class="tx"><h3>Blue Tick</h3><span class="mut small" id="mem">Not active</span></div><button class="pill b" id="getTick">Open</button></div>
+    <h2>Notifications</h2><div class="card" id="nts"><span class="mut">No notifications.</span></div>
+  </section>
+
+  <section id="t_camp" class="hide"><h2>Campaigns</h2><div class="card" id="camps"><span class="mut">Loading…</span></div></section>
+
+  <section id="t_earn" class="hide">
+    <div class="chips" id="pch"></div>
+    <div class="card"><div class="mut">💳 Available to withdraw</div><div class="big2"><span class="small">NPR</span> <span id="bal2">0</span></div>
+      <div class="pend hide" id="pbar">NPR <span id="pen2">0</span> locked — withdrawal under review</div>
+      <div class="small"><b>eSewa, Khalti or bank transfer</b><br><span class="mut">Choose where your payout goes in the form below</span></div></div>
+    <div class="card"><span class="chg" id="eChg"></span><div class="mut">Earned · Last <span class="dd">30</span> days</div>
+      <div class="big2"><span class="small">NPR</span> <span id="eNow">0</span></div><div class="mut small" id="ePrev"></div>
+      <div class="bars" id="chart"></div><div class="xl"><span id="x1"></span><span id="x2"></span><span id="x3"></span></div></div>
+    <h2 style="font-size:17px;text-transform:none;letter-spacing:0;color:var(--tx);font-weight:600">Revenue Sources</h2>
+    <div class="wcard"><div class="wi" style="background:#e8f9ee;color:#22c55e">🎬</div><div class="tx"><b>Campaign rewards</b><br><span class="mut small">Approved videos</span></div><div style="text-align:right"><div class="amt">NPR <span id="ce">0</span></div><span class="mut small"><span id="cp1">0</span>% of total</span></div></div>
+    <div class="wcard"><div class="wi" style="background:#e8f9ee;color:#22c55e">👥</div><div class="tx"><b>Referral rewards</b><br><span class="mut small">Invited users</span></div><div style="text-align:right"><div class="amt">NPR <span id="re">0</span></div><span class="mut small"><span id="rp1">0</span>% of total</span></div></div>
+    <h2 id="wform">Request withdrawal</h2><div class="card">
+      <label>Amount (NPR)</label><input id="wa" type="number" inputmode="numeric">
+      <label>Method</label><select id="wm"><option value="esewa">eSewa</option><option value="khalti">Khalti</option><option value="bank">Bank</option></select>
+      <label>Account holder name</label><input id="wn"><label>Wallet / account number</label><input id="wi">
+      <label><input type="checkbox" id="wc" style="width:auto;margin-right:6px"> I confirm these details are correct</label><br><br>
+      <button class="btn wide" id="wb">Request withdrawal</button></div>
+    <div style="height:70px"></div><button class="btn wide stk hide" id="stk">Withdraw</button>
+  </section>
+
+  <section id="t_hist" class="hide">
+    <h2>Withdrawal history</h2><div class="chips" id="fch"></div><div id="wds"></div>
+    <h2>Transactions</h2><div class="card" id="txs"><span class="mut">No transactions yet.</span></div>
+  </section>
+
+  <section id="t_acct" class="hide">
+    <h2>Account</h2>
+    <div class="acc">
+      <details><summary><span class="ib">👤</span>Personal information</summary><div class="body">
+        <label>Email</label><input id="em" disabled><label>Full name</label><input id="dn">
+        <label>Phone (optional)</label><input id="ph" type="tel"><label>Your referral code</label><input id="rc" disabled>
+        <button class="btn" id="save">Save profile</button></div></details>
+      <details id="dMem"><summary><span class="ib">✔</span>Blue Tick membership</summary><div class="body" id="memb"></div></details>
+      <details><summary><span class="ib">🎁</span>Referral program</summary><div class="body">
+        <p class="mut small" id="refLock">Available to active Blue Tick members only (NPR 50 per eligible, verified referral).</p>
+        <div id="refOn" class="hide"><input id="rl" readonly><button class="btn" id="cp">Copy link</button></div></div></details>
+      <button class="item" id="out" style="color:var(--pri)"><span class="ib">🚪</span>Logout</button>
+    </div>
+  </section>
+</main>
+<nav class="bn">
+  <button id="n_home" data-go="home"><span>▦</span>Dashboard</button><button id="n_camp" data-go="camp"><span>🎬</span>Campaigns</button>
+  <button id="n_earn" data-go="earn"><span>💳</span>Earnings</button><button id="n_acct" data-go="acct"><span>👤</span>Account</button>
+</nav>
+<script type="module">
+import { auth, db } from "./js/firebase.js";
+import { logoutUser, resendVerification, friendlyError } from "./js/auth.js";
+import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { doc, getDoc, updateDoc, collection, query, where, limit, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const $ = (id) => document.getElementById(id);
+const mk = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; };
+const say = (t, ok) => { $("msg").textContent = t; $("msg").className = "msg " + (ok ? "ok" : "err"); scrollTo(0, 0); };
+const sec = (t) => t?.seconds || 0, fmt = (n) => Number(n || 0).toLocaleString();
+const TABS = ["home", "camp", "earn", "hist", "acct"], NAV = { hist: "earn" };
+function go(t) { TABS.forEach((x) => $("t_" + x).classList.toggle("hide", x !== t));
+  ["home", "camp", "earn", "acct"].forEach((x) => $("n_" + x).classList.toggle("on", x === (NAV[t] || t)));
+  $("stk").classList.toggle("hide", t !== "earn"); scrollTo(0, 0); }
+document.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => go(b.dataset.go))); go("home");
+function chips(id, items, init, cb) { const box = $(id); items.forEach(([v, l]) => { const b = mk("button", l); if (v === init) b.className = "on";
+  b.onclick = () => { [...box.children].forEach((c) => (c.className = "")); b.className = "on"; cb(v); }; box.append(b); }); }
+
+let ref, D, S = { minWithdrawal: 1000, maxWithdrawal: 2000 }, TX = [], WD = [], days = 30, filt = "all";
+
+function renderBal() {
+  const need = S.minWithdrawal - D.availableBalance, b = $("wbtn"), k = $("stk"), n = $("wnote");
+  let label = "Withdraw", dis = false, note = `Limit NPR ${S.minWithdrawal} – ${S.maxWithdrawal} per request`;
+  if (D.openWithdrawal) { label = "Withdrawal in progress"; dis = true; note = "Funds stay locked until admin reviews your request."; }
+  else if (need > 0) { label = "Minimum not reached"; dis = true; note = `NPR ${need} more needed to withdraw`; }
+  b.textContent = label; b.disabled = dis; n.textContent = note; k.textContent = dis ? label : "Withdraw NPR " + fmt(D.availableBalance); k.disabled = dis;
+  $("bal2").textContent = fmt(D.availableBalance); $("pen2").textContent = fmt(D.pendingBalance); $("pbar").classList.toggle("hide", !D.pendingBalance);
+}
+function renderEarn() {
+  const DAY = 864e5, now = Date.now(), start = now - days * DAY, pstart = start - days * DAY;
+  const cr = TX.filter((t) => t.amount > 0 && (t.type === "campaign" || t.type === "referral")), ms = (t) => sec(t.createdAt) * 1000;
+  const cur = cr.filter((t) => ms(t) >= start), prev = cr.filter((t) => ms(t) >= pstart && ms(t) < start), sum = (a) => a.reduce((s, t) => s + t.amount, 0);
+  const c = sum(cur), p = sum(prev); $("eNow").textContent = fmt(c); $("ePrev").textContent = `Previous ${days} days: NPR ${fmt(p)}`;
+  document.querySelectorAll(".dd").forEach((e) => (e.textContent = days));
+  const g = $("eChg"); if (p > 0) { const pc = Math.round(((c - p) / p) * 100); g.textContent = (pc >= 0 ? "▲ " : "▼ ") + Math.abs(pc) + "% vs prev " + days + "d"; g.className = "chg " + (pc >= 0 ? "up" : "dn"); } else { g.textContent = ""; g.className = "chg"; }
+  const N = 12, size = (days * DAY) / N, bk = Array(N).fill(0); cur.forEach((t) => { bk[Math.min(N - 1, Math.floor((ms(t) - start) / size))] += t.amount; });
+  const mx = Math.max(1, ...bk), ch = $("chart"); ch.textContent = "";
+  bk.forEach((v) => { const d = mk("div"); d.style.height = Math.max(4, (v / mx) * 100) + "%"; if (v === mx && v > 0) d.className = "top"; ch.append(d); });
+  const f = (m) => new Date(m).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  $("x1").textContent = f(start); $("x2").textContent = f(start + (days * DAY) / 2); $("x3").textContent = f(now);
+  const ce = D.campaignEarnings || 0, re = D.referralEarnings || 0, t = ce + re || 1;
+  $("ce").textContent = fmt(ce); $("re").textContent = fmt(re); $("cp1").textContent = Math.round((ce / t) * 100); $("rp1").textContent = Math.round((re / t) * 100);
+}
+const NAME = { esewa: "eSewa", khalti: "Khalti", bank: "Bank" }, LBL = { pending: "Pending", processing: "Processing", paid: "Completed", rejected: "Rejected" };
+function renderHist() {
+  const box = $("wds"); box.textContent = ""; const rows = WD.filter((w) => filt === "all" || w.status === filt);
+  if (!rows.length) return box.append(mk("p", "No withdrawals.", "mut small"));
+  rows.forEach((w) => { const c = mk("div", null, "wcard"), tx = mk("div", null, "tx");
+    tx.append(mk("b", `${NAME[w.method] || w.method} •••• ${String(w.accountId).slice(-4)}`), mk("br"),
+      mk("span", `${sec(w.createdAt) ? new Date(sec(w.createdAt) * 1000).toLocaleDateString() : ""} • NX-WD-${w.id.slice(0, 6).toUpperCase()}`, "mut small"), mk("br"), mk("span", LBL[w.status] || w.status, "st " + w.status));
+    c.append(mk("div", (NAME[w.method] || "?")[0], "wi" + (w.method === "khalti" ? " k" : w.method === "bank" ? " b" : "")), tx, mk("div", "NPR " + fmt(w.amount), "amt")); box.append(c); });
+}
+function renderTx() { const box = $("txs"); if (!TX.length) return; box.textContent = "";
+  TX.slice(0, 30).forEach((t) => { const r = mk("div", null, "row"); r.style.cssText = "display:flex;justify-content:space-between;gap:8px;font-size:14px";
+    r.append(mk("span", t.type.replace(/_/g, " ") + " · " + t.status), mk("b", (t.amount > 0 ? "+" : "") + fmt(t.amount))); box.append(r); }); }
+
+chips("pch", [[7, "7 Days"], [30, "30 Days"], [90, "90 Days"]], 30, (v) => { days = v; renderEarn(); });
+chips("fch", [["all", "All"], ["pending", "Pending"], ["processing", "Processing"], ["paid", "Completed"], ["rejected", "Rejected"]], "all", (v) => { filt = v; renderHist(); });
+
+onAuthStateChanged(auth, async (u) => {
+  if (!u) return (location.href = "login.html");
+  $("verify").classList.toggle("hide", u.emailVerified); ref = doc(db, "users", u.uid);
+  try {
+    const Q = (c, n) => getDocs(query(collection(db, c), where("userId", "==", u.uid), limit(n)));
+    const [s, st, tx, wd] = await Promise.all([getDoc(ref), getDoc(doc(db, "platformSettings", "main")), Q("walletTransactions", 200), Q("withdrawals", 100)]);
+    if (!s.exists()) return say("Profile not found. Please contact support.");
+    D = s.data(); if (st.exists()) S = { ...S, ...st.data() };
+    const by = (a, b) => sec(b.createdAt) - sec(a.createdAt);
+    TX = tx.docs.map((d) => ({ id: d.id, ...d.data() })).sort(by); WD = wd.docs.map((d) => ({ id: d.id, ...d.data() })).sort(by);
+    $("nm").textContent = D.displayName; $("av").textContent = D.displayName[0].toUpperCase(); $("handle").textContent = D.email;
+    $("em").value = D.email; $("dn").value = D.displayName; $("ph").value = D.phone || ""; $("rc").value = D.referralCode;
+    $("bal").textContent = fmt(D.availableBalance); $("pen").textContent = fmt(D.pendingBalance); $("tot").textContent = fmt(D.totalEarned);
+    const on = D.blueTick && D.membershipStatus === "active"; $("tick").classList.toggle("hide", !D.blueTick);
+    $("mem").textContent = on ? "Active" : "Not active — get your badge";
+    if (on) { $("refLock").classList.add("hide"); $("refOn").classList.remove("hide"); $("rl").value = location.origin + "/login.html?ref=" + D.referralCode; }
+    renderBal(); renderEarn(); renderHist(); renderTx();
+  } catch (e) { say(friendlyError(e)); }
+});
+const toTick = () => { go("acct"); $("dMem").open = true; };
+const invite = async () => { if (D && D.blueTick && D.membershipStatus === "active") { await navigator.clipboard.writeText($("rl").value); say("Referral link copied.", true); }
+  else { toTick(); say("The referral program is for active Blue Tick members."); } };
+$("inv").onclick = invite; $("qRef").onclick = invite; $("getTick").onclick = toTick; $("qTick").onclick = toTick;
+const toForm = () => { go("earn"); $("wform").scrollIntoView(); }; $("wbtn").onclick = toForm; $("stk").onclick = toForm;
+$("bell").onclick = () => { go("home"); $("nts").scrollIntoView(); };
+$("save").onclick = async () => { try { await updateDoc(ref, { displayName: $("dn").value.replace(/[<>]/g, "").trim(), phone: $("ph").value.replace(/[^\d+ ]/g, "").slice(0, 20) });
+  $("nm").textContent = $("dn").value; say("Profile saved.", true); } catch (e) { say(friendlyError(e)); } };
+$("cp").onclick = async () => { await navigator.clipboard.writeText($("rl").value); say("Referral link copied.", true); };
+$("out").onclick = async () => { await logoutUser(); location.href = "login.html"; };
+$("resend").onclick = async (e) => { e.preventDefault(); try { await resendVerification(); say("Verification email sent.", true); } catch (x) { say(friendlyError(x)); } };
+$("reload").onclick = async (e) => { e.preventDefault(); await auth.currentUser.reload(); location.reload(); };
+</script>
+<script type="module" src="js/user-extra.js"></script>
+</body></html>

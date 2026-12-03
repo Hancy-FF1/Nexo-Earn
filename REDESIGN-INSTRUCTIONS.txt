@@ -1,0 +1,16 @@
+NEXO EARN — Purple/Lavender UI refresh + NPR 1,000 minimum withdrawal
+
+This refresh keeps the existing Firebase/Auth/Firestore functionality and updates the shared CSS theme.
+The design follows the existing white + lavender/purple visual direction.
+
+IMPORTANT — GitHub Pages:
+Your live URL is /Nexo-Earn/dashboard.html, so your repository root files are likely being served.
+Update the ROOT files/folders (dashboard.html, admin.html, css/style.css, functions/index.js).
+The public/ copies are included and updated too, for Firebase Hosting deployments.
+
+Minimum withdrawal:
+- Default is now NPR 1,000 in dashboard/admin/backend defaults.
+- If Firestore already has platformSettings/main.minWithdrawal = 50, update that field to Number 1000 in Firebase Console.
+- Referral reward NPR 50 is intentionally unchanged.
+
+Do not delete Firestore user data or Firebase configuration.

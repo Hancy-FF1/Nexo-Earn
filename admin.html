@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Admin — NEXO EARN</title><link rel="stylesheet" href="css/style.css">
+<style>.row{padding:10px 0;border-bottom:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}.row .btn{padding:6px 10px;font-size:13px;margin:6px 6px 0 0}textarea{width:100%;padding:12px;margin:6px 0 12px;border-radius:10px;border:1px solid var(--line);background:#0a1128;color:var(--tx);font-size:16px}</style>
+</head><body>
+<nav><div><div class="logo">NEXO <b>Studio</b> · Admin</div><div class="mut small">Control panel</div></div><button class="btn ghost" id="out">Logout</button></nav>
+<div class="wrap hide" id="app">
+  <div class="chips" id="tabs"></div><div id="msg" class="msg"></div>
+  <section id="s_overview"><div class="bal"><div class="small mut">Wallet liabilities</div><div class="big2"><span class="small mut">NPR</span> <span id="c4">…</span></div></div><div class="grid">
+    <div class="card"><div class="mut small">Total users</div><div class="num" id="c1">…</div></div>
+    <div class="card"><div class="mut small">Active users</div><div class="num" id="c2">…</div></div>
+    <div class="card"><div class="mut small">Blue Tick members</div><div class="num" id="c3">…</div></div>
+    <div class="card"><div class="mut small">Pending submissions</div><div class="num" id="c5">…</div></div>
+    <div class="card"><div class="mut small">Pending referrals</div><div class="num" id="c6">…</div></div>
+    <div class="card"><div class="mut small">Pending memberships</div><div class="num" id="c7">…</div></div>
+    <div class="card"><div class="mut small">Pending withdrawals</div><div class="num" id="c8">…</div></div>
+  </div></section>
+  <section id="s_users" class="hide"><input id="q" placeholder="Search name or email (latest 100)"><div class="card" id="ulist"></div></section>
+  <section id="s_campaigns" class="hide">
+    <div class="card"><b id="cfT">New campaign</b><input type="hidden" id="cf_id">
+      <label>Title</label><input id="cf_title"><label>Description</label><textarea id="cf_description"></textarea>
+      <label>Video instructions</label><textarea id="cf_instructions"></textarea>
+      <label>Reward (NPR)</label><input id="cf_reward" type="number"><label>Total budget (NPR)</label><input id="cf_budget" type="number">
+      <label>Max participants (0 = unlimited)</label><input id="cf_maxParticipants" type="number" value="0">
+      <label>Deadline</label><input id="cf_deadline" type="datetime-local"><label>Duration (seconds)</label><input id="cf_durationSec" type="number">
+      <label>Aspect ratio</label><select id="cf_aspectRatio"><option>9:16</option><option>16:9</option><option>1:1</option></select>
+      <label>Hashtags</label><input id="cf_hashtags"><label>Platforms</label><input id="cf_platforms" placeholder="YouTube, TikTok, Facebook">
+      <label>Thumbnail image URL (https)</label><input id="cf_thumbnailUrl"><label>Example video links</label><input id="cf_exampleLinks">
+      <label>Status</label><select id="cf_status"><option>draft</option><option>published</option><option>archived</option></select>
+      <button class="btn" id="cfSave">Save campaign</button> <button class="btn ghost" id="cfNew">New</button></div>
+    <h2>All campaigns (tap to edit)</h2><div class="card" id="clist"></div></section>
+  <section id="s_submissions" class="hide"></section><section id="s_referrals" class="hide"></section>
+  <section id="s_memberships" class="hide"></section><section id="s_withdrawals" class="hide"></section>
+  <section id="s_settings" class="hide"><div class="card">
+    <label>Referral commission (NPR)</label><input id="st_ref" type="number"><label>Minimum withdrawal</label><input id="st_min" type="number">
+    <label>Maximum withdrawal</label><input id="st_max" type="number"><label>Monthly price</label><input id="st_p1" type="number">
+    <label>Quarterly price</label><input id="st_p2" type="number"><label>Yearly price</label><input id="st_p3" type="number">
+    <label>Announcement</label><input id="st_ann"><label><input type="checkbox" id="st_m" style="width:auto"> Maintenance mode</label><br><br>
+    <button class="btn" id="stSave">Save settings</button></div></section>
+  <section id="s_logs" class="hide"><div class="card" id="loglist"></div></section>
+</div>
+<script type="module">
+import { auth, db, call } from "./js/firebase.js";
+import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import * as F from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const { collection, query, where, orderBy, limit, getDocs, getDoc, doc, getCountFromServer, getAggregateFromServer, sum, count } = F;
+const $ = (id) => document.getElementById(id);
+const mk = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; };
+const say = (t, ok) => { $("msg").textContent = t; $("msg").className = "msg " + (ok ? "ok" : "err"); scrollTo(0, 0); };
+const kick = async () => { await signOut(auth); location.href = "admin-login.html"; };
+let idle; const rearm = () => { clearTimeout(idle); idle = setTimeout(kick, 30 * 60 * 1000); };
+["click", "keydown", "touchstart"].forEach((e) => addEventListener(e, rearm)); rearm();
+const ts = (t) => (t?.seconds ? new Date(t.seconds * 1000).toLocaleString() : "");
+const sorted = (s) => s.docs.sort((a, b) => (b.data().createdAt?.seconds || 0) - (a.data().createdAt?.seconds || 0));
+
+const TABS = ["overview", "users", "campaigns", "submissions", "referrals", "memberships", "withdrawals", "settings", "logs"];
+function tab(n) { TABS.forEach((t) => { $("s_" + t).classList.toggle("hide", t !== n); $("b_" + t).className = t === n ? "on" : ""; }); (LOAD[n] || (() => {}))(); }
+TABS.forEach((t) => { const b = mk("button", t[0].toUpperCase() + t.slice(1)); b.id = "b_" + t; b.onclick = () => tab(t); $("tabs").append(b); });
+
+// Review queues. Every action calls a backend function that re-checks the admin claim.
+const QS = {
+  submissions: { c: "campaignSubmissions", st: ["pending", "under_review", "approved", "rejected"], fn: "reviewSubmission", key: "decision",
+    line: (x) => `${x.campaignTitle} · NPR ${x.reward}\n${x.videoUrl}\nuser ${x.userId} · ${x.status} ${x.feedback || ""}`,
+    acts: [["Under review", "review"], ["Approve", "approve"], ["Reject", "reject", 1]] },
+  referrals: { c: "referrals", st: ["pending", "approved", "rejected"], fn: "reviewReferral", key: "decision",
+    line: (x) => `${x.referredEmail} (code ${x.code}) · referrer ${x.referrerUid}\n${x.status} · ${ts(x.createdAt)} · flags: ${(x.flags || []).join(",") || "none"} ${x.reason || ""}`,
+    acts: [["Approve", "approve"], ["Reject", "reject", 1]] },
+  memberships: { c: "memberships", st: ["pending", "active", "rejected", "suspended"], fn: "reviewMembership", key: "decision",
+    line: (x) => `${x.plan} · NPR ${x.price} · payment ref: ${x.paymentRef}\nuser ${x.userId} · ${x.status} · expires ${ts(x.expiresAt) || "-"}`,
+    acts: [["Verify payment & activate", "approve"], ["Reject", "reject", 1], ["Suspend", "suspend", 1]] },
+  withdrawals: { c: "withdrawals", st: ["pending", "processing", "paid", "rejected"], fn: "reviewWithdrawal", key: "action",
+    line: (x) => `NPR ${x.amount} · ${x.method} · ${x.holderName} · ${x.accountId}\nuser ${x.userId} · ${x.status} ${x.paymentRef ? "· ref " + x.paymentRef : ""} ${x.reason || ""}`,
+    acts: [["Processing", "processing"], ["Mark paid (after real payment)", "paid", 0, 1], ["Reject", "rejected", 1]] }
+};
+const LOAD = {};
+Object.entries(QS).forEach(([name, q]) => {
+  const sec = $("s_" + name), sel = mk("select"), list = mk("div", null, "card");
+  q.st.forEach((s) => sel.append(mk("option", s))); sec.append(sel, list);
+  LOAD[name] = async () => {
+    list.textContent = "Loading…";
+    const s = await getDocs(query(collection(db, q.c), where("status", "==", sel.value), limit(100))); list.textContent = "";
+    if (s.empty) list.textContent = "Nothing here.";
+    sorted(s).forEach((d) => { const x = d.data(), r = mk("div", null, "card"); r.style.whiteSpace = "pre-line"; r.append(mk("div", q.line(x)));
+      if (["pending", "processing", "under_review"].includes(x.status) || (name === "memberships" && x.status === "active")) q.acts.forEach(([l, v, why, ref]) => {
+        const b = mk("button", l, "btn" + (v.startsWith("rej") ? " ghost" : ""));
+        b.onclick = async () => { const p = { id: d.id, [q.key]: v };
+          if (why) { p.reason = prompt("Reason:") || ""; if (!p.reason) return; }
+          if (ref) { p.paymentRef = prompt("Payment reference (only after payment is really sent):") || ""; if (!p.paymentRef) return; }
+          try { await call(q.fn, p); say("Done.", true); LOAD[name](); } catch (e) { say(e.message); } };
+        r.append(b); });
+      list.append(r); });
+  };
+  sel.onchange = LOAD[name];
+});
+
+LOAD.overview = async () => {
+  const U = collection(db, "users"), cnt = async (c, v) => (await getCountFromServer(query(collection(db, c), where("status", "==", v)))).data().count;
+  try {
+    const [a, act, tick, ...p] = await Promise.all([getAggregateFromServer(U, { n: count(), b: sum("availableBalance"), p: sum("pendingBalance") }),
+      getCountFromServer(query(U, where("accountStatus", "==", "active"))), getCountFromServer(query(U, where("blueTick", "==", true))),
+      cnt("campaignSubmissions", "pending"), cnt("referrals", "pending"), cnt("memberships", "pending"), cnt("withdrawals", "pending")]);
+    const d = a.data(); $("c1").textContent = d.n; $("c2").textContent = act.data().count; $("c3").textContent = tick.data().count; $("c4").textContent = d.b + d.p;
+    p.forEach((v, i) => ($("c" + (5 + i)).textContent = v));
+  } catch (e) { say("Could not load overview: " + e.code); }
+};
+let users = [];
+function drawUsers() { const f = $("q").value.toLowerCase(), b = $("ulist"); b.textContent = "";
+  users.filter((u) => (u.email + " " + u.displayName).toLowerCase().includes(f)).forEach((u) =>
+    b.append(mk("div", `${u.blueTick ? "✔ " : ""}${u.displayName} · ${u.email} · ${u.referralCode} · available NPR ${u.availableBalance} · locked NPR ${u.pendingBalance} · earned NPR ${u.totalEarned}`, "row"))); }
+LOAD.users = async () => { users = (await getDocs(query(collection(db, "users"), orderBy("createdAt", "desc"), limit(100)))).docs.map((d) => d.data()); drawUsers(); };
+$("q").oninput = drawUsers;
+
+const CF = ["title", "description", "instructions", "reward", "budget", "maxParticipants", "durationSec", "aspectRatio", "hashtags", "platforms", "thumbnailUrl", "exampleLinks", "status"];
+function fillForm(id, c) { $("cf_id").value = id || ""; $("cfT").textContent = id ? "Edit campaign" : "New campaign";
+  CF.forEach((k) => ($("cf_" + k).value = c?.[k] ?? ($("cf_" + k).type === "number" ? 0 : k === "status" ? "draft" : k === "aspectRatio" ? "9:16" : "")));
+  $("cf_deadline").value = c?.deadline ? new Date(c.deadline.seconds * 1000 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : ""; }
+$("cfNew").onclick = () => fillForm();
+$("cfSave").onclick = async () => { const p = { id: $("cf_id").value, deadline: $("cf_deadline").value ? new Date($("cf_deadline").value).toISOString() : "" };
+  CF.forEach((k) => (p[k] = $("cf_" + k).value)); try { await call("adminSaveCampaign", p); say("Campaign saved.", true); fillForm(); LOAD.campaigns(); } catch (e) { say(e.message); } };
+LOAD.campaigns = async () => { const s = await getDocs(query(collection(db, "campaigns"), limit(100))), b = $("clist"); b.textContent = "";
+  sorted(s).forEach((d) => { const c = d.data(), r = mk("div", `${c.title} · NPR ${c.reward} · ${c.status} · ${c.participants || 0} joined · spent ${c.spent || 0}/${c.budget}`, "row"); r.onclick = () => { fillForm(d.id, c); scrollTo(0, 0); }; b.append(r); }); };
+
+LOAD.settings = async () => { const s = await getDoc(doc(db, "platformSettings", "main")), d = { referralCommission: 50, minWithdrawal: 1000, maxWithdrawal: 2000, prices: { monthly: 299, quarterly: 499, yearly: 999 }, ...(s.exists() ? s.data() : {}) };
+  $("st_ref").value = d.referralCommission; $("st_min").value = d.minWithdrawal; $("st_max").value = d.maxWithdrawal; $("st_p1").value = d.prices.monthly; $("st_p2").value = d.prices.quarterly; $("st_p3").value = d.prices.yearly;
+  $("st_ann").value = d.announcement || ""; $("st_m").checked = !!d.maintenance; };
+$("stSave").onclick = async () => { try { await call("adminSaveSettings", { referralCommission: $("st_ref").value, minWithdrawal: $("st_min").value, maxWithdrawal: $("st_max").value,
+  prices: { monthly: $("st_p1").value, quarterly: $("st_p2").value, yearly: $("st_p3").value }, announcement: $("st_ann").value, maintenance: $("st_m").checked }); say("Settings saved.", true); } catch (e) { say(e.message); } };
+LOAD.logs = async () => { const s = await getDocs(query(collection(db, "adminLogs"), orderBy("createdAt", "desc"), limit(50))), b = $("loglist"); b.textContent = "";
+  s.docs.forEach((d) => { const x = d.data(); b.append(mk("div", `${ts(x.createdAt)} · ${x.action} · ${x.ref} · admin ${x.adminUid}`, "row")); }); };
+
+onAuthStateChanged(auth, async (u) => { if (!u) return (location.href = "admin-login.html");
+  let ok = (await u.getIdTokenResult(true)).claims.admin === true; if (!ok) { try { ok = (await getDoc(doc(db, "admins", u.uid))).exists(); } catch (e) {} } if (!ok) return kick(); $("app").classList.remove("hide"); fillForm(); tab("overview"); });
+$("out").onclick = kick;
+</script></body></html>

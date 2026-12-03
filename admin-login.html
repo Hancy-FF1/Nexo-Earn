@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Admin Login — NEXO EARN</title><link rel="stylesheet" href="css/style.css">
+</head><body>
+<nav><div class="logo">NEXO <b>EARN</b> · Admin</div></nav>
+<div class="wrap" style="max-width:440px"><div class="card" style="margin-top:20px">
+  <div id="msg" class="msg"></div>
+  <form id="f"><label>Admin email</label><input id="email" type="email" required>
+  <label>Password</label><input id="pw" type="password" required>
+  <button class="btn" style="width:100%" id="go">Admin login</button></form>
+</div></div>
+<script type="module">
+import { auth, db } from "./js/firebase.js";
+import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+const $ = (id) => document.getElementById(id);
+$("f").onsubmit = async (e) => {
+  e.preventDefault(); $("go").disabled = true;
+  try {
+    const c = await signInWithEmailAndPassword(auth, $("email").value.trim(), $("pw").value);
+    const t = await c.user.getIdTokenResult(true);
+    let ok = t.claims.admin === true; if (!ok) { try { ok = (await getDoc(doc(db, "admins", c.user.uid))).exists(); } catch (e) {} }
+    if (!ok) { await signOut(auth); throw new Error("This account is not authorized as admin."); }
+    location.href = "admin.html";
+  } catch (err) { $("msg").textContent = err.code ? "Wrong email or password." : err.message; $("msg").className = "msg err"; }
+  $("go").disabled = false;
+};
+</script></body></html>
