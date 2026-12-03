@@ -130,6 +130,6 @@ LOAD.logs = async () => { const s = await getDocs(query(collection(db, "adminLog
   s.docs.forEach((d) => { const x = d.data(); b.append(mk("div", `${ts(x.createdAt)} · ${x.action} · ${x.ref} · admin ${x.adminUid}`, "row")); }); };
 
 onAuthStateChanged(auth, async (u) => { if (!u) return (location.href = "admin-login.html");
-  let ok = (await u.getIdTokenResult(true)).claims.admin === true; if (!ok) { try { ok = (await getDoc(doc(db, "admins", u.uid))).exists(); } catch (e) {} } if (!ok) return kick(); $("app").classList.remove("hide"); fillForm(); tab("overview"); });
+  let ok = false; try { const profile = await getDoc(doc(db, "users", u.uid)); ok = profile.exists() && profile.data().role === "admin"; } catch (e) {} if (!ok) return kick(); $("app").classList.remove("hide"); fillForm(); tab("overview"); });
 $("out").onclick = kick;
 </script></body></html>

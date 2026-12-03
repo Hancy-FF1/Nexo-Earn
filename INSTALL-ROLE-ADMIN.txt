@@ -1,0 +1,26 @@
+NEXO EARN — ADMIN ROLE UPDATE
+
+Only changed files are included:
+login.html + public/login.html
+admin-login.html + public/admin-login.html
+admin.html + public/admin.html
+firestore.rules
+functions/index.js
+
+ADMIN ROLE:
+In Firestore > users > your own UID document, add:
+Field: role | Type: string | Value: admin
+
+Login behavior:
+users/{UID}.role == "admin" -> admin.html
+any other role / no role -> dashboard.html
+
+Install:
+1. Extract this ZIP.
+2. Replace each file in GitHub at the same path.
+3. Publish firestore.rules in Firebase Console.
+4. Deploy updated Cloud Functions: firebase deploy --only functions
+5. Sign out, then sign in again through login.html.
+
+Do not add role to registration. Existing rules restrict users from changing role.
+Admin settings default minimum withdrawal: NPR 1,000.
