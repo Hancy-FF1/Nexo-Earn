@@ -20,11 +20,37 @@
 </div>
 <script type="module">
 import { registerUser, loginUser, resetPassword, friendlyError } from "./js/auth.js";
-import { auth } from "./js/firebase.js";
+import { auth, db } from "./js/firebase.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
 const $ = (id) => document.getElementById(id);
 let mode = "login", busy = false;
 const say = (t, ok) => { $("msg").textContent = t; $("msg").className = "msg " + (ok ? "ok" : "err"); };
+
+async function destinationFor(user) {
+  try {
+    const token = await user.getIdTokenResult(true);
+    if (token.claims.admin === true) return "admin.html";
+    const adminDoc = await getDoc(doc(db, "admins", user.uid));
+    if (adminDoc.exists() && adminDoc.data().role === "admin") return "admin.html";
+    return "dashboard.html";
+  } catch (error) {
+    // If role lookup fails, do not grant admin access. Keep normal users on their dashboard.
+    console.error("Admin role check failed:", error);
+    return "dashboard.html";
+  }
+}
+
+// If a user is already signed in and opens the login page, send them to the correct panel.
+onAuthStateChanged(auth, async (user) => {
+  if (!user || mode === "register" || busy) return;
+  const target = await destinationFor(user);
+  if (location.pathname.endsWith("/login.html") || location.pathname.endsWith("login.html")) {
+    location.replace(target);
+  }
+});
+
 function setMode(m) {
   mode = m; const r = m === "register";
   $("nameBox").classList.toggle("hide", !r); $("refBox").classList.toggle("hide", !r);
@@ -36,15 +62,22 @@ const q = new URLSearchParams(location.search);
 if (q.get("ref")) $("ref").value = q.get("ref");
 setMode(q.get("mode") === "register" || q.get("ref") ? "register" : "login");
 $("tLogin").onclick = () => setMode("login"); $("tReg").onclick = () => setMode("register");
+
 $("f").onsubmit = async (e) => {
   e.preventDefault(); if (busy) return; busy = true; $("go").disabled = true;
   try {
-    if (mode === "register") await registerUser({ name: $("name").value, email: $("email").value, password: $("pw").value, refCode: $("ref").value });
-    else await loginUser($("email").value, $("pw").value);
-    location.href = "dashboard.html";
+    if (mode === "register") {
+      await registerUser({ name: $("name").value, email: $("email").value, password: $("pw").value, refCode: $("ref").value });
+      location.replace("dashboard.html");
+    } else {
+      const credential = await loginUser($("email").value, $("pw").value);
+      const target = await destinationFor(credential.user);
+      location.replace(target);
+    }
   } catch (err) { say(friendlyError(err)); }
   busy = false; $("go").disabled = false;
 };
+
 $("forgot").onclick = async (e) => {
   e.preventDefault();
   if (!$("email").value) return say("Enter your email first.");
