@@ -4,14 +4,14 @@ const { onSchedule } = require("firebase-functions/v2/scheduler");
 const admin = require("firebase-admin");
 admin.initializeApp();
 const db = admin.firestore(), FV = admin.firestore.FieldValue, TS = () => FV.serverTimestamp();
-const DEF = { referralCommission: 50, minWithdrawal: 1000, maxWithdrawal: 2000,
+const DEF = { referralCommission: 50, minWithdrawal: 50, maxWithdrawal: 2000,
   prices: { monthly: 299, quarterly: 499, yearly: 999 }, maintenance: false, announcement: "" };
 const MONTHS = { monthly: 1, quarterly: 3, yearly: 12 };
 const O = { cors: true };
 
 const need = (c, m = "Invalid request") => { if (!c) throw new HttpsError("invalid-argument", m); };
 const authed = (r) => { if (!r.auth) throw new HttpsError("unauthenticated", "Please login."); return r.auth.uid; };
-const adminOnly = (r) => { authed(r); if (r.auth.token.admin !== true) throw new HttpsError("permission-denied", "Admin only."); return r.auth.uid; };
+const adminOnly = async (r) => { authed(r); const s = await db.collection("users").doc(r.auth.uid).get(); if (!s.exists || s.data().role !== "admin") throw new HttpsError("permission-denied", "Admin only."); return r.auth.uid; };
 const str = (v, n) => String(v ?? "").replace(/[<>]/g, "").trim().slice(0, n);
 const num = (v) => (v === "" || v == null ? NaN : Number(v));
 async function settings(t) {
@@ -29,7 +29,7 @@ const norm = (e) => { let [l, d] = String(e).toLowerCase().split("@"); l = l.spl
 
 // ---------- Campaigns ----------
 exports.adminSaveCampaign = onCall(O, async (r) => {
-  const a = adminOnly(r), d = r.data || {};
+  const a = await adminOnly(r), d = r.data || {};
   const f = { title: str(d.title, 100), description: str(d.description, 1000), instructions: str(d.instructions, 2000),
     reward: num(d.reward), budget: num(d.budget), maxParticipants: num(d.maxParticipants || 0), durationSec: num(d.durationSec || 0),
     aspectRatio: str(d.aspectRatio, 5), hashtags: str(d.hashtags, 200), platforms: str(d.platforms, 200),
@@ -73,7 +73,7 @@ exports.submitVideo = onCall(O, async (r) => {
 });
 
 exports.reviewSubmission = onCall(O, async (r) => {
-  const a = adminOnly(r), id = str(r.data?.id, 140), d = r.data?.decision, reason = str(r.data?.reason, 300);
+  const a = await adminOnly(r), id = str(r.data?.id, 140), d = r.data?.decision, reason = str(r.data?.reason, 300);
   need(["review", "approve", "reject"].includes(d), "Invalid decision"); need(d !== "reject" || reason, "Rejection reason required");
   await db.runTransaction(async (t) => {
     const sref = db.doc("campaignSubmissions/" + id), s = await t.get(sref); need(s.exists, "Submission not found");
@@ -106,7 +106,7 @@ exports.claimReferral = onCall(O, async (r) => {
 
 // Qualification rule: referred email verified + account at least 24h old + referrer has an ACTIVE, unexpired Blue Tick + no fraud flags.
 exports.reviewReferral = onCall(O, async (r) => {
-  const a = adminOnly(r), id = str(r.data?.id, 60), d = r.data?.decision, reason = str(r.data?.reason, 300);
+  const a = await adminOnly(r), id = str(r.data?.id, 60), d = r.data?.decision, reason = str(r.data?.reason, 300);
   need(["approve", "reject"].includes(d), "Invalid decision"); need(d !== "reject" || reason, "Rejection reason required");
   const verified = (await admin.auth().getUser(id)).emailVerified;
   await db.runTransaction(async (t) => {
@@ -140,7 +140,7 @@ exports.requestMembership = onCall(O, async (r) => {
 });
 
 exports.reviewMembership = onCall(O, async (r) => {
-  const a = adminOnly(r), id = str(r.data?.id, 60), d = r.data?.decision, reason = str(r.data?.reason, 300);
+  const a = await adminOnly(r), id = str(r.data?.id, 60), d = r.data?.decision, reason = str(r.data?.reason, 300);
   need(["approve", "reject", "suspend"].includes(d), "Invalid decision");
   await db.runTransaction(async (t) => {
     const mref = db.doc("memberships/" + id), m = await t.get(mref); need(m.exists, "Not found");
@@ -194,7 +194,7 @@ exports.requestWithdrawal = onCall(O, async (r) => {
 });
 
 exports.reviewWithdrawal = onCall(O, async (r) => {
-  const a = adminOnly(r), id = str(r.data?.id, 60), act = r.data?.action, reason = str(r.data?.reason, 300), pref = str(r.data?.paymentRef, 100);
+  const a = await adminOnly(r), id = str(r.data?.id, 60), act = r.data?.action, reason = str(r.data?.reason, 300), pref = str(r.data?.paymentRef, 100);
   need(["processing", "paid", "rejected"].includes(act), "Invalid action");
   need(act !== "rejected" || reason, "Rejection reason required"); need(act !== "paid" || pref, "Payment reference required before marking paid");
   await db.runTransaction(async (t) => {
@@ -220,7 +220,7 @@ exports.reviewWithdrawal = onCall(O, async (r) => {
 
 // ---------- Settings ----------
 exports.adminSaveSettings = onCall(O, async (r) => {
-  const a = adminOnly(r), d = r.data || {};
+  const a = await adminOnly(r), d = r.data || {};
   const s = { referralCommission: num(d.referralCommission), minWithdrawal: num(d.minWithdrawal), maxWithdrawal: num(d.maxWithdrawal),
     prices: { monthly: num(d.prices?.monthly), quarterly: num(d.prices?.quarterly), yearly: num(d.prices?.yearly) },
     maintenance: d.maintenance === true, announcement: str(d.announcement, 300) };
