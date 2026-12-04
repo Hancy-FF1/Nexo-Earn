@@ -132,6 +132,12 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------- Products (cheap deals with affiliate links; shown on the Deals tab, no earning) ----------
+    match /products/{id} {
+      allow read: if signedIn() && (resource.data.status == 'published' || isAdmin());
+      allow create, update, delete: if isAdmin();
+    }
+
     // ---------- Referrals ----------
     // referralCodes/{code} -> { uid }. Anyone signed in can look up ONE code, nobody can list them.
     match /referralCodes/{code} {

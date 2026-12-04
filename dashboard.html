@@ -14,6 +14,7 @@
   <div id="ann" class="banner hide"></div><div id="msg" class="msg"></div>
 
   <section id="t_home">
+    <div class="nx-notice hide" data-notice="home"></div>
     <div class="tile"><div class="av" id="av">N</div><div class="tx"><b id="nm">…</b> <span id="tick" class="tick hide">✔</span><br><span class="mut small" id="handle"></span></div><button class="pill" data-go="acct">Edit</button></div>
     <div class="qt"><button data-go="earn"><i>💳</i>Balance</button><button data-go="camp"><i>🎬</i>Campaigns</button><button id="qRef"><i>🎁</i>Referral</button><button id="qTick"><i>✔</i>Blue Tick</button></div>
     <div class="bal"><div class="small mut">Available to withdraw</div><div class="big2"><span class="small mut">NPR</span> <span id="bal">0</span></div>
@@ -24,10 +25,15 @@
     <div class="card"><h3 style="margin-top:0">👥 Invite friends</h3><p class="mut small">Earn NPR 50 for every referral, plus NPR 30 more when they buy Blue Tick.</p><div class="two"><div><b id="verifiedFriends">0</b><div class="mut small">Verified friends</div></div><div><b id="pendingFriends">0</b><div class="mut small">Pending friends</div></div></div><label>Your invite code</label><div style="display:flex;gap:8px"><input id="inviteCode" readonly style="font-weight:700;letter-spacing:2px"><button class="btn" id="copyInvite">Copy</button></div><button class="btn wide" id="shareInvite">↗ Share invite link</button><p class="mut small" id="inviteEarned">Earned from invites so far: NPR 0</p><div id="inviteMilestones"></div></div>
     <div class="tile pink"><div class="ic">🎁</div><div class="tx"><h3>Invite &amp; Earn</h3><span class="mut small">Earn NPR <span id="invAmt">50</span> for every verified friend</span></div><button class="pill" id="inv">Invite</button></div>
     <div class="tile blue"><div class="ic b">✔</div><div class="tx"><h3>Blue Tick</h3><span class="mut small" id="mem">Not active</span></div><button class="pill b" id="getTick">Open</button></div>
+    <div class="tile green"><div class="ic g">🛍️</div><div class="tx"><h3>Cheap deals</h3><span class="mut small">Sasto saman (earn hudaina, kinna matra)</span></div><button class="pill g" data-go="deals">Open</button></div>
     <h2>Notifications</h2><div class="card" id="nts"><span class="mut">No notifications.</span></div>
   </section>
 
-  <section id="t_camp" class="hide"><h2>Campaigns</h2><div class="card" id="camps"><span class="mut">Loading…</span></div></section>
+  <section id="t_deals" class="hide"><h2>Cheap deals</h2><div class="nx-notice hide" data-notice="deals"></div>
+    <div class="banner">ℹ️ <b>Yahan bata Earn hudaina.</b> Tapai lai sasto saman chahiyeko bhane tala bata kinna saknu hunchha.<br><span class="mut small">Yo store ko affiliate link ho: kinda NEXO EARN le sano commission paauna sakcha.</span></div>
+    <input id="dealQ" placeholder="Search products…"><div class="chips" id="dealCats"></div><div id="deals"><span class="mut">Loading…</span></div></section>
+
+  <section id="t_camp" class="hide"><h2>Campaigns</h2><div class="nx-notice hide" data-notice="camp"></div><div class="card" id="camps"><span class="mut">Loading…</span></div></section>
 
   <section id="t_earn" class="hide">
     <div class="chips" id="pch"></div>
@@ -40,7 +46,7 @@
     <h2 style="font-size:17px;text-transform:none;letter-spacing:0;color:var(--tx);font-weight:600">Revenue Sources</h2>
     <div class="wcard"><div class="wi" style="background:#e8f9ee;color:#22c55e">🎬</div><div class="tx"><b>Campaign rewards</b><br><span class="mut small">Approved videos</span></div><div style="text-align:right"><div class="amt">NPR <span id="ce">0</span></div><span class="mut small"><span id="cp1">0</span>% of total</span></div></div>
     <div class="wcard"><div class="wi" style="background:#e8f9ee;color:#22c55e">👥</div><div class="tx"><b>Referral rewards</b><br><span class="mut small">Invited users</span></div><div style="text-align:right"><div class="amt">NPR <span id="re">0</span></div><span class="mut small"><span id="rp1">0</span>% of total</span></div></div>
-    <h2 id="wform">Request withdrawal</h2><div class="card">
+    <h2 id="wform">Request withdrawal</h2><div class="nx-notice hide" data-notice="withdraw"></div><div class="card">
       <label>Amount (NPR)</label><input id="wa" type="number" inputmode="numeric">
       <label>Method</label><select id="wm"><option value="esewa">eSewa</option><option value="khalti" disabled>Khalti - Not available now</option><option value="bank" disabled>Bank - Not available now</option></select>
       <label>Account holder name</label><input id="wn"><label>Wallet / account number</label><input id="wi">
@@ -57,6 +63,7 @@
   <section id="t_receipt" class="hide"><h2>Withdrawal receipt</h2><div class="card" id="receiptCard"><p class="mut">Select a completed withdrawal from History.</p></div><button class="btn ghost" id="receiptBack">Back to history</button></section>
 
   <section id="t_acct" class="hide">
+    <div class="nx-notice hide" data-notice="acct"></div>
     <h2>Account</h2>
     <div class="acc">
       <details><summary><span class="ib">👤</span>Personal information</summary><div class="body">
@@ -73,7 +80,7 @@
 </main>
 <nav class="bn">
   <button id="n_home" data-go="home"><span>▦</span>Dashboard</button><button id="n_camp" data-go="camp"><span>🎬</span>Campaigns</button>
-  <button id="n_earn" data-go="earn"><span>💳</span>Earnings</button><button id="n_acct" data-go="acct"><span>👤</span>Account</button>
+  <button id="n_deals" data-go="deals"><span>🛍️</span>Deals</button><button id="n_earn" data-go="earn"><span>💳</span>Earnings</button><button id="n_acct" data-go="acct"><span>👤</span>Account</button>
 </nav>
 <script type="module">
 import { auth, db } from "./js/firebase.js";
@@ -85,9 +92,9 @@ const $ = (id) => document.getElementById(id);
 const mk = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; };
 const say = (t, ok) => { $("msg").textContent = t; $("msg").className = "msg " + (ok ? "ok" : "err"); scrollTo(0, 0); };
 const sec = (t) => t?.seconds || 0, fmt = (n) => Number(n || 0).toLocaleString();
-const TABS = ["home", "camp", "earn", "hist", "acct", "receipt"], NAV = { hist: "earn" };
+const TABS = ["home", "camp", "deals", "earn", "hist", "acct", "receipt"], NAV = { hist: "earn" };
 function go(t) { TABS.forEach((x) => $("t_" + x).classList.toggle("hide", x !== t));
-  ["home", "camp", "earn", "acct"].forEach((x) => $("n_" + x).classList.toggle("on", x === (NAV[t] || t)));
+  ["home", "camp", "deals", "earn", "acct"].forEach((x) => $("n_" + x).classList.toggle("on", x === (NAV[t] || t)));
   $("stk").classList.toggle("hide", t !== "earn"); scrollTo(0, 0); }
 document.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => go(b.dataset.go))); go("home");
 function chips(id, items, init, cb) { const box = $(id); items.forEach(([v, l]) => { const b = mk("button", l); if (v === init) b.className = "on";

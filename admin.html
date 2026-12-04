@@ -48,8 +48,28 @@
     <label>Referral reward (NPR)</label><input id="st_ref" type="number"><label>Blue Tick bonus when referred friend buys (NPR)</label><input id="st_creator_ref" type="number"><label>Minimum withdrawal</label><input id="st_min" type="number">
     <label>Maximum withdrawal</label><input id="st_max" type="number"><label>TDS rate (%) · Default 1%, maximum 1%</label><input id="st_tds" type="number" min="0" max="1" step="0.01"><small class="mut">TDS is calculated only when a withdrawal is marked Paid. No automatic 10% deduction.</small><label>Monthly price</label><input id="st_p1" type="number">
     <label>Quarterly price</label><input id="st_p2" type="number"><label>Yearly price</label><input id="st_p3" type="number">
-    <label>Announcement</label><input id="st_ann"><label><input type="checkbox" id="st_m" style="width:auto"> Maintenance mode</label><br><br>
+    <label>Announcement (top of every page)</label><input id="st_ann">
+    <h2>Animated notices (empty = hidden)</h2>
+    <label>📢 Home page notice</label><input id="st_n_home" maxlength="200">
+    <label>📢 Campaigns page notice</label><input id="st_n_camp" maxlength="200">
+    <label>📢 Cheap deals page notice</label><input id="st_n_deals" maxlength="200">
+    <label>📢 Withdrawal notice</label><input id="st_n_withdraw" maxlength="200" placeholder="e.g. Withdrawals are paid within 24 hours">
+    <label>📢 Account page notice</label><input id="st_n_acct" maxlength="200"><label><input type="checkbox" id="st_m" style="width:auto"> Maintenance mode</label><br><br>
     <button class="btn" id="stSave">Save settings</button></div></section>
+  <section id="s_products" class="hide">
+    <div class="card"><b id="pfT">New product</b><input type="hidden" id="pf_id">
+      <label>Product name</label><input id="pf_title">
+      <label>Image link (https)</label><input id="pf_imageUrl" placeholder="https://...jpg">
+      <label>Price (NPR)</label><input id="pf_price" type="number" inputmode="decimal">
+      <label>Discount % (optional)</label><input id="pf_discountPct" type="number" value="0">
+      <label>Rating 0-5 (optional)</label><input id="pf_rating" type="number" step="0.1" value="0">
+      <label>Sold (optional, e.g. 1k)</label><input id="pf_sold">
+      <label>Category (optional)</label><input id="pf_category" placeholder="Home, Beauty, Tech...">
+      <label>Store name</label><input id="pf_store" value="Daraz">
+      <label>Buy link (your affiliate link, https)</label><input id="pf_link" placeholder="https://...">
+      <label>Status</label><select id="pf_status"><option>published</option><option>hidden</option></select>
+      <button class="btn" id="pfSave">Save product</button> <button class="btn ghost" id="pfNew">New</button></div>
+    <h2>All products (tap to edit)</h2><div class="card" id="plist"></div></section>
   <section id="s_logs" class="hide"><div class="card" id="loglist"></div></section>
 </div>
 <script type="module">
@@ -264,10 +284,29 @@ async function saveCampaign(d) {
   });
 }
 
+async function saveProduct(d) {
+  const f = { title: clean(d.title, 120), imageUrl: clean(d.imageUrl, 500), price: num(d.price), discountPct: num(d.discountPct || 0), rating: num(d.rating || 0),
+    sold: clean(d.sold, 20), category: clean(d.category, 40), store: clean(d.store || "Daraz", 30), link: clean(d.link, 900), status: clean(d.status, 10) };
+  need(f.title.length >= 3, "Product name is required");
+  need(Number.isFinite(f.price) && f.price > 0, "Enter a valid price");
+  need(Number.isFinite(f.discountPct) && f.discountPct >= 0 && f.discountPct <= 95, "Discount must be 0 to 95");
+  need(Number.isFinite(f.rating) && f.rating >= 0 && f.rating <= 5, "Rating must be 0 to 5");
+  need(f.link.startsWith("https://"), "Buy link must start with https://");
+  need(!f.imageUrl || f.imageUrl.startsWith("https://"), "Image link must start with https://");
+  need(["published", "hidden"].includes(f.status), "Invalid status");
+  const ref = d.id ? doc(db, "products", clean(d.id, 60)) : doc(collection(db, "products"));
+  await runTransaction(db, async (t) => {
+    const s = await t.get(ref);
+    if (s.exists()) t.update(ref, { ...f, updatedAt: TS() }); else t.set(ref, { ...f, createdAt: TS() });
+    logA(t, s.exists() ? "product_update" : "product_create", ref.id);
+  });
+}
+
 async function saveSettings(d) {
   const s = { referralCommission: num(d.referralCommission), creatorReferralBonus: num(d.creatorReferralBonus), minWithdrawal: num(d.minWithdrawal), maxWithdrawal: num(d.maxWithdrawal), tdsRate: num(d.tdsRate),
     prices: { monthly: num(d.prices?.monthly), quarterly: num(d.prices?.quarterly), yearly: num(d.prices?.yearly) },
-    maintenance: d.maintenance === true, announcement: clean(d.announcement, 300) };
+    maintenance: d.maintenance === true, announcement: clean(d.announcement, 300),
+    notices: Object.fromEntries(["home", "camp", "deals", "withdraw", "acct"].map((k) => [k, clean(d.notices?.[k], 200)])) };
   for (const v of [s.referralCommission, s.creatorReferralBonus, s.minWithdrawal, s.maxWithdrawal, ...Object.values(s.prices)]) need(Number.isInteger(v) && v >= 1 && v <= 100000, "Amounts must be whole numbers from 1 to 100000");
   need(Number.isFinite(s.tdsRate) && s.tdsRate >= 0 && s.tdsRate <= 1, "TDS rate must be between 0% and 1%");
   need(s.maxWithdrawal >= s.minWithdrawal, "Max withdrawal must be at least the minimum");
@@ -276,7 +315,7 @@ async function saveSettings(d) {
   PR = s.prices;
 }
 
-const TABS = ["overview", "users", "campaigns", "submissions", "referrals", "memberships", "withdrawals", "settings", "logs"];
+const TABS = ["overview", "users", "campaigns", "products", "submissions", "referrals", "memberships", "withdrawals", "settings", "logs"];
 function tab(n) { $("msg").textContent = ""; $("msg").className = "msg"; TABS.forEach((t) => { $("s_" + t).classList.toggle("hide", t !== n); $("b_" + t).className = t === n ? "on" : ""; }); (LOAD[n] || (() => {}))(); }
 TABS.forEach((t) => { const b = mk("button", t[0].toUpperCase() + t.slice(1)); b.id = "b_" + t; b.onclick = () => tab(t); $("tabs").append(b); });
 
@@ -378,11 +417,21 @@ $("cfSave").onclick = async () => { const p = { id: $("cf_id").value, deadline: 
 LOAD.campaigns = async () => { const s = await getDocs(query(collection(db, "campaigns"), limit(100))), b = $("clist"); b.textContent = "";
   sorted(s).forEach((d) => { const c = d.data(), r = mk("div", `${c.type === "app" ? "📱 " : ""}${c.title} · NPR ${c.reward} · ${c.status} · ${c.participants || 0} joined · spent ${c.spent || 0}/${c.budget}`, "row"); r.onclick = () => { fillForm(d.id, c); scrollTo(0, 0); }; b.append(r); }); };
 
+const PF = ["title", "imageUrl", "price", "discountPct", "rating", "sold", "category", "store", "link", "status"];
+function fillProduct(id, p) { $("pf_id").value = id || ""; $("pfT").textContent = id ? "Edit product" : "New product";
+  PF.forEach((k) => ($("pf_" + k).value = p?.[k] ?? (k === "status" ? "published" : k === "store" ? "Daraz" : ["discountPct", "rating"].includes(k) ? 0 : ""))); }
+$("pfNew").onclick = () => fillProduct();
+$("pfSave").onclick = async () => { const p = { id: $("pf_id").value }; PF.forEach((k) => (p[k] = $("pf_" + k).value));
+  try { await saveProduct(p); say("Product saved.", true); fillProduct(); LOAD.products(); } catch (e) { say(errMsg(e)); } };
+LOAD.products = async () => { const s = await getDocs(query(collection(db, "products"), limit(200))), b = $("plist"); b.textContent = "";
+  if (s.empty) b.append(mk("span", "No products yet.", "mut"));
+  sorted(s).forEach((d) => { const p = d.data(), r = mk("div", `${p.title} · NPR ${p.price} · ${p.status}`, "row"); r.onclick = () => { fillProduct(d.id, p); scrollTo(0, 0); }; b.append(r); }); };
+
 LOAD.settings = async () => { const s = await getDoc(doc(db, "platformSettings", "main")), d = { referralCommission: 50, creatorReferralBonus: 30, minWithdrawal: 1000, maxWithdrawal: 2000, tdsRate: 1, prices: { monthly: 299, quarterly: 499, yearly: 999 }, ...(s.exists() ? s.data() : {}) };
   $("st_ref").value = d.referralCommission; $("st_creator_ref").value = d.creatorReferralBonus ?? 20; $("st_min").value = d.minWithdrawal; $("st_max").value = d.maxWithdrawal; $("st_tds").value = d.tdsRate ?? 1; $("st_p1").value = d.prices.monthly; $("st_p2").value = d.prices.quarterly; $("st_p3").value = d.prices.yearly;
-  $("st_ann").value = d.announcement || ""; $("st_m").checked = !!d.maintenance; };
+  $("st_ann").value = d.announcement || ""; ["home", "camp", "deals", "withdraw", "acct"].forEach((k) => ($("st_n_" + k).value = d.notices?.[k] || "")); $("st_m").checked = !!d.maintenance; };
 $("stSave").onclick = async () => { try { await saveSettings({ referralCommission: $("st_ref").value, creatorReferralBonus: $("st_creator_ref").value, minWithdrawal: $("st_min").value, maxWithdrawal: $("st_max").value, tdsRate: $("st_tds").value,
-  prices: { monthly: $("st_p1").value, quarterly: $("st_p2").value, yearly: $("st_p3").value }, announcement: $("st_ann").value, maintenance: $("st_m").checked }); say("Settings saved.", true); } catch (e) { say(errMsg(e)); } };
+  prices: { monthly: $("st_p1").value, quarterly: $("st_p2").value, yearly: $("st_p3").value }, announcement: $("st_ann").value, notices: Object.fromEntries(["home", "camp", "deals", "withdraw", "acct"].map((k) => [k, $("st_n_" + k).value])), maintenance: $("st_m").checked }); say("Settings saved.", true); } catch (e) { say(errMsg(e)); } };
 LOAD.logs = async () => { const s = await getDocs(query(collection(db, "adminLogs"), orderBy("createdAt", "desc"), limit(50))), b = $("loglist"); b.textContent = "";
   s.docs.forEach((d) => { const x = d.data(); b.append(mk("div", `${ts(x.createdAt)} · ${x.action} · ${x.ref} · admin ${x.adminUid}`, "row")); }); };
 
