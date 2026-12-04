@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contact us — NEXO EARN</title><meta name="theme-color" content="#ffffff">
+<link rel="stylesheet" href="css/style.css">
+</head><body>
+<header class="top"><a class="logo" href="index.html" style="color:inherit">NEXO <b>EARN</b> 🇳🇵</a><a class="pill" href="login.html" style="color:#fff">Login</a></header>
+<main class="wrap">
+  <section class="hero"><h1>Contact <span>us</span></h1>
+    <p class="mut">Need help with your account, a campaign or a withdrawal? Reach us here.</p></section>
+
+  <div class="card" id="rows"></div>
+
+  <div class="card"><h3 style="margin:0 0 8px">Before you write</h3>
+    <ul class="mut small" style="padding-left:18px;line-height:1.7">
+      <li>Write the email you used to register on NEXO EARN.</li>
+      <li>For a withdrawal question, tell us the amount and the date you requested it.</li>
+      <li>Never send your password or eSewa PIN. We will never ask for them.</li></ul></div>
+
+</main>
+<footer class="mut small"><a href="about.html">About us</a> · <a href="contact.html">Contact us</a><br>© NEXO EARN 🇳🇵</footer>
+<script>
+// ====== EDIT YOUR CONTACT DETAILS HERE. Leave a value empty ("") to hide that row. ======
+var CONTACT = {
+  email: "",      // e.g. "support@yourdomain.com"
+  whatsapp: "",   // number with country code, digits only, e.g. "97798XXXXXXXX"
+  facebook: "",   // full link, e.g. "https://facebook.com/yourpage"
+  hours: ""       // e.g. "Sunday to Friday, 10 AM to 6 PM"
+};
+// =========================================================================================
+(function () {
+  var box = document.getElementById("rows"), n = 0;
+  function row(icon, title, text, href) {
+    n++; var a = document.createElement(href ? "a" : "div"); a.className = "tile"; a.style.cssText = "margin-bottom:10px;color:inherit";
+    if (href) { a.href = href; if (href.indexOf("http") === 0) { a.target = "_blank"; a.rel = "noopener noreferrer"; } }
+    var ic = document.createElement("div"); ic.className = "ic"; ic.textContent = icon;
+    var tx = document.createElement("div"); tx.className = "tx";
+    var h = document.createElement("h3"); h.textContent = title;
+    var s = document.createElement("span"); s.className = "mut small"; s.textContent = text;
+    tx.appendChild(h); tx.appendChild(s); a.appendChild(ic); a.appendChild(tx); box.appendChild(a);
+  }
+  var c = CONTACT;
+  if (c.email) row("✉️", "Email", c.email, "mailto:" + c.email);
+  if (c.whatsapp && /^\d{8,15}$/.test(c.whatsapp)) row("💬", "WhatsApp", "+" + c.whatsapp, "https://wa.me/" + c.whatsapp);
+  if (c.facebook && c.facebook.indexOf("https://") === 0) row("📘", "Facebook", "Message our page", c.facebook);
+  if (c.hours) row("🕘", "Support hours", c.hours, "");
+  if (!n) { var p = document.createElement("p"); p.className = "mut"; p.textContent = "Contact details will be added soon."; box.appendChild(p); }
+})();
+</script>
+</body></html>
