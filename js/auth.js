@@ -1,4 +1,5 @@
 import { auth, db } from "./firebase.js";
+import { markLogin, clearLogin } from "./session.js";
 import {
   createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
   sendPasswordResetEmail, sendEmailVerification, updateProfile
@@ -50,7 +51,7 @@ export async function loginUser(email, password) {
   const u = cred.user;
   await u.reload();
   const snap = await getDoc(doc(db, "users", u.uid));
-  if (snap.exists() && snap.data().role === "admin") return cred; // admins skip the check
+  if (snap.exists() && snap.data().role === "admin") { markLogin(); return cred; } // admins skip the check
   if (!u.emailVerified) {
     await signOut(auth);
     const err = new Error("Please verify your email first. Open the link we sent (check spam too), then login again.");
@@ -58,6 +59,7 @@ export async function loginUser(email, password) {
   }
   await u.getIdToken(true); // refresh token so the rules see email_verified = true
   await createProfileIfMissing(u);
+  markLogin();
   return cred;
 }
 export async function resendVerificationByLogin(email, password) {
@@ -65,7 +67,7 @@ export async function resendVerificationByLogin(email, password) {
   if (!cred.user.emailVerified) await sendEmailVerification(cred.user);
   await signOut(auth);
 }
-export const logoutUser = () => signOut(auth);
+export const logoutUser = () => { clearLogin(); return signOut(auth); };
 export const resetPassword = (email) => sendPasswordResetEmail(auth, email.trim());
 export const resendVerification = () => sendEmailVerification(auth.currentUser);
 
