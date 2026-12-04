@@ -28,8 +28,11 @@
     <p class="mut small">Tap a user below to give them a bonus.</p><div class="card" id="ulist"></div></section>
   <section id="s_campaigns" class="hide">
     <div class="card"><b id="cfT">New campaign</b><input type="hidden" id="cf_id">
+      <label>Campaign type</label><select id="cf_type"><option value="video">🎬 Video campaign</option><option value="app">📱 App download campaign</option></select>
+      <label>App link (https) — for App campaign: Play Store / download link</label><input id="cf_appUrl" placeholder="https://play.google.com/store/apps/details?id=…">
+      <label>Optional video link (https) — demo / promo video for users to watch</label><input id="cf_promoVideoUrl" placeholder="https://youtube.com/…">
       <label>Title</label><input id="cf_title"><label>Description</label><textarea id="cf_description"></textarea>
-      <label>Video instructions</label><textarea id="cf_instructions"></textarea>
+      <label>Instructions (what the user must do. App: install, open, send screenshot)</label><textarea id="cf_instructions"></textarea>
       <label>Reward (NPR)</label><input id="cf_reward" type="number"><label>Total budget (NPR)</label><input id="cf_budget" type="number">
       <label>Max participants (0 = unlimited)</label><input id="cf_maxParticipants" type="number" value="0">
       <label>Deadline</label><input id="cf_deadline" type="datetime-local"><label>Duration (seconds)</label><input id="cf_durationSec" type="number">
@@ -235,7 +238,8 @@ async function saveCampaign(d) {
   const f = { title: clean(d.title, 100), description: clean(d.description, 1000), instructions: clean(d.instructions, 2000),
     reward: num(d.reward), budget: num(d.budget), maxParticipants: num(d.maxParticipants || 0), durationSec: num(d.durationSec || 0),
     aspectRatio: clean(d.aspectRatio, 5), hashtags: clean(d.hashtags, 200), platforms: clean(d.platforms, 200),
-    thumbnailUrl: clean(d.thumbnailUrl, 300), exampleLinks: clean(d.exampleLinks, 500), status: clean(d.status, 12) };
+    thumbnailUrl: clean(d.thumbnailUrl, 300), exampleLinks: clean(d.exampleLinks, 500), status: clean(d.status, 12),
+    type: clean(d.type || "video", 5), appUrl: clean(d.appUrl, 300), promoVideoUrl: clean(d.promoVideoUrl, 300) };
   need(f.title.length >= 3 && f.description && f.instructions, "Title, description and instructions are required");
   need(Number.isInteger(f.reward) && f.reward > 0, "Reward must be a positive whole number");
   need(Number.isInteger(f.budget) && f.budget >= f.reward, "Budget must be at least the reward");
@@ -243,6 +247,10 @@ async function saveCampaign(d) {
   need(Number.isInteger(f.durationSec) && f.durationSec >= 0, "Invalid duration");
   need(["9:16", "16:9", "1:1"].includes(f.aspectRatio), "Invalid aspect ratio");
   need(["draft", "published", "archived"].includes(f.status), "Invalid status");
+  need(["video", "app"].includes(f.type), "Invalid campaign type");
+  need(f.type !== "app" || f.appUrl.startsWith("https://"), "App campaign needs an https app link");
+  need(!f.appUrl || f.appUrl.startsWith("https://"), "App link must start with https://");
+  need(!f.promoVideoUrl || f.promoVideoUrl.startsWith("https://"), "Video link must start with https://");
   need(!f.thumbnailUrl || f.thumbnailUrl.startsWith("https://"), "Thumbnail must be an https URL");
   const dl = d.deadline ? new Date(d.deadline) : null; need(!dl || !isNaN(dl), "Invalid deadline");
   f.deadline = dl ? Timestamp.fromDate(dl) : null;
@@ -360,15 +368,15 @@ $("bonusGo").onclick = async () => { try { await giveBonus(BONUS_UID, $("bonusAm
 LOAD.users = async () => { users = (await getDocs(query(collection(db, "users"), orderBy("createdAt", "desc"), limit(100)))).docs.map((d) => d.data()); drawUsers(); };
 $("q").oninput = drawUsers;
 
-const CF = ["title", "description", "instructions", "reward", "budget", "maxParticipants", "durationSec", "aspectRatio", "hashtags", "platforms", "thumbnailUrl", "exampleLinks", "status"];
+const CF = ["type", "appUrl", "promoVideoUrl", "title", "description", "instructions", "reward", "budget", "maxParticipants", "durationSec", "aspectRatio", "hashtags", "platforms", "thumbnailUrl", "exampleLinks", "status"];
 function fillForm(id, c) { $("cf_id").value = id || ""; $("cfT").textContent = id ? "Edit campaign" : "New campaign";
-  CF.forEach((k) => ($("cf_" + k).value = c?.[k] ?? ($("cf_" + k).type === "number" ? 0 : k === "status" ? "draft" : k === "aspectRatio" ? "9:16" : "")));
+  CF.forEach((k) => ($("cf_" + k).value = c?.[k] ?? ($("cf_" + k).type === "number" ? 0 : k === "status" ? "draft" : k === "type" ? "video" : k === "aspectRatio" ? "9:16" : "")));
   $("cf_deadline").value = c?.deadline ? new Date(c.deadline.seconds * 1000 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : ""; }
 $("cfNew").onclick = () => fillForm();
 $("cfSave").onclick = async () => { const p = { id: $("cf_id").value, deadline: $("cf_deadline").value ? new Date($("cf_deadline").value).toISOString() : "" };
   CF.forEach((k) => (p[k] = $("cf_" + k).value)); try { await saveCampaign(p); say("Campaign saved.", true); fillForm(); LOAD.campaigns(); } catch (e) { say(errMsg(e)); } };
 LOAD.campaigns = async () => { const s = await getDocs(query(collection(db, "campaigns"), limit(100))), b = $("clist"); b.textContent = "";
-  sorted(s).forEach((d) => { const c = d.data(), r = mk("div", `${c.title} · NPR ${c.reward} · ${c.status} · ${c.participants || 0} joined · spent ${c.spent || 0}/${c.budget}`, "row"); r.onclick = () => { fillForm(d.id, c); scrollTo(0, 0); }; b.append(r); }); };
+  sorted(s).forEach((d) => { const c = d.data(), r = mk("div", `${c.type === "app" ? "📱 " : ""}${c.title} · NPR ${c.reward} · ${c.status} · ${c.participants || 0} joined · spent ${c.spent || 0}/${c.budget}`, "row"); r.onclick = () => { fillForm(d.id, c); scrollTo(0, 0); }; b.append(r); }); };
 
 LOAD.settings = async () => { const s = await getDoc(doc(db, "platformSettings", "main")), d = { referralCommission: 50, creatorReferralBonus: 30, minWithdrawal: 1000, maxWithdrawal: 2000, tdsRate: 1, prices: { monthly: 299, quarterly: 499, yearly: 999 }, ...(s.exists() ? s.data() : {}) };
   $("st_ref").value = d.referralCommission; $("st_creator_ref").value = d.creatorReferralBonus ?? 20; $("st_min").value = d.minWithdrawal; $("st_max").value = d.maxWithdrawal; $("st_tds").value = d.tdsRate ?? 1; $("st_p1").value = d.prices.monthly; $("st_p2").value = d.prices.quarterly; $("st_p3").value = d.prices.yearly;
