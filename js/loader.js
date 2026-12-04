@@ -1,6 +1,8 @@
 /* NEXO loading screen: the "N" draws itself while the page loads.
    Classic (non-module) script: load it in <head> so it shows immediately. */
 (function () {
+  var me = document.currentScript;
+  if (me && me.getAttribute("data-session-only")) { var has = false; try { has = !!localStorage.getItem("nx_login_at"); } catch (e) {} if (!has) { window.NXLoader = { hide: function () {} }; return; } }
   var s = document.createElement("style");
   s.textContent =
     "#nxLoader{position:fixed;inset:0;z-index:99999;background:#f7f7f8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;transition:opacity .35s}" +
@@ -21,8 +23,8 @@
     setTimeout(function () {
       d.classList.add("off");
       setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 400);
-    }, Math.max(0, 700 - (Date.now() - t0))); // show at least 0.7s so it never just flashes
+    }, Math.max(0, 350 - (Date.now() - t0))); // show at least 0.35s so it never just flashes
   }
   window.NXLoader = { hide: hide };
-  setTimeout(hide, 12000); // safety: never block the page forever
+  setTimeout(hide, 8000); // safety: never block the page forever
 })();
