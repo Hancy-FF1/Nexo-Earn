@@ -3,7 +3,7 @@ import {
   createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
   sendPasswordResetEmail, sendEmailVerification, updateProfile
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { doc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const clean = (s, n) => String(s || "").replace(/[<>]/g, "").trim().slice(0, n);
 
@@ -17,14 +17,19 @@ export async function registerUser({ name, email, password, refCode }) {
   const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
   const u = cred.user;
   await updateProfile(u, { displayName: name });
-  await setDoc(doc(db, "users", u.uid), {
+  const code = codeFromUid(u.uid);
+  // One batch: profile + referral-code lookup entry (rules check both together).
+  const b = writeBatch(db);
+  b.set(doc(db, "users", u.uid), {
     uid: u.uid, email: u.email, displayName: name, phone: "",
-    referralCode: codeFromUid(u.uid),
+    referralCode: code,
     referredByCode: clean(refCode, 20).toUpperCase() || null,
     accountStatus: "active", membershipStatus: "none", blueTick: false,
     availableBalance: 0, pendingBalance: 0, totalEarned: 0,
     createdAt: serverTimestamp()
   });
+  b.set(doc(db, "referralCodes", code), { uid: u.uid, createdAt: serverTimestamp() });
+  await b.commit();
   await sendEmailVerification(u);
   return u;
 }

@@ -1,17 +1,80 @@
-import { auth, db, call } from "./firebase.js";
+import { auth, db } from "./firebase.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { collection, query, where, limit, getDocs, getDoc, doc, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, query, where, limit, getDocs, getDoc, doc, updateDoc, setDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const $ = (id) => document.getElementById(id);
 const say = (t, ok) => { $("msg").textContent = t; $("msg").className = "msg " + (ok ? "ok" : "err"); scrollTo(0, 0); };
 const mk = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
 const day = (t) => (t?.seconds ? new Date(t.seconds * 1000).toLocaleDateString() : "");
 const sep = (w) => { w.style.cssText = "padding:10px 0;border-bottom:1px solid var(--line)"; return w; };
-async function run(fn, data, ok) { try { await call(fn, data); say(ok, true); load(); } catch (e) { say(e.message); } }
+const clean = (v, n) => String(v ?? "").replace(/[<>]/g, "").trim().slice(0, n);
+const need = (c, m) => { if (!c) throw new Error(m); };
+const friendly = (e, hint) => (e?.code === "permission-denied" ? hint : e?.message || "Something went wrong.");
+let S = { prices: { monthly: 299, quarterly: 499, yearly: 999 }, minWithdrawal: 1000, maxWithdrawal: 2000 };
+
+// Free (Spark) mode: no Cloud Functions. These writes go straight to Firestore and are checked by firestore.rules.
+async function act(fn, ok, hint, after) {
+  try { await fn(); say(ok, true); after ? after() : load(); } catch (e) { say(friendly(e, hint)); }
+}
+
+async function submitVideo(c, cid, resubmit, rawUrl) {
+  const uid = auth.currentUser.uid, url = clean(rawUrl, 300);
+  need(/^https:\/\/[^\s]+\.[^\s]+$/.test(url), "Enter a valid https video URL");
+  need(auth.currentUser.emailVerified, "Verify your email first.");
+  need(!S.maintenance, "Platform is under maintenance");
+  need(!c.deadline || c.deadline.toMillis() > Date.now(), "Campaign has ended");
+  await auth.currentUser.getIdToken(true); // refresh so the "email verified" flag is current
+  const ref = doc(db, "campaignSubmissions", cid + "_" + uid);
+  if (resubmit) await updateDoc(ref, { videoUrl: url, status: "pending", feedback: "", createdAt: serverTimestamp() });
+  else await setDoc(ref, { campaignId: cid, campaignTitle: c.title, userId: uid, videoUrl: url, reward: c.reward, status: "pending", feedback: "", createdAt: serverTimestamp() });
+}
+
+async function requestMembership(plan, rawRef) {
+  const uid = auth.currentUser.uid, pref = clean(rawRef, 80);
+  need(["monthly", "quarterly", "yearly"].includes(plan), "Choose a plan");
+  need(pref.length >= 4, "Enter your payment reference");
+  need(!S.maintenance, "Platform is under maintenance");
+  const mref = doc(collection(db, "memberships")), b = writeBatch(db);
+  b.set(mref, { userId: uid, plan, paymentRef: pref, status: "pending", paymentVerified: false, createdAt: serverTimestamp() });
+  b.set(doc(db, "membershipLocks", uid), { membershipId: mref.id, createdAt: serverTimestamp() }); // blocks a 2nd open request
+  await b.commit();
+}
+
+async function requestWithdrawal({ amount, method, holderName, accountId, confirm }) {
+  const uid = auth.currentUser.uid, amt = amount === "" ? NaN : Number(amount), name = clean(holderName, 60), acc = clean(accountId, 60);
+  need(Number.isInteger(amt), "Amount must be a whole number");
+  need(["esewa", "khalti", "bank"].includes(method), "Choose a payment method");
+  need(name && acc, "Fill all fields"); need(confirm === true, "Please confirm your details");
+  need(!S.maintenance, "Platform is under maintenance");
+  need(amt >= S.minWithdrawal && amt <= S.maxWithdrawal, `Amount must be NPR ${S.minWithdrawal} to ${S.maxWithdrawal}`);
+  const me = (await getDoc(doc(db, "users", uid))).data(); need(me.availableBalance >= amt, "Insufficient balance");
+  const wref = doc(collection(db, "withdrawals")), b = writeBatch(db);
+  b.set(wref, { userId: uid, amount: amt, method, holderName: name, accountId: acc, status: "pending", createdAt: serverTimestamp() });
+  b.set(doc(db, "withdrawalLocks", uid), { withdrawalId: wref.id, createdAt: serverTimestamp() }); // one open request at a time
+  await b.commit();
+}
+
+// Old accounts have no referral-code lookup entry yet: create it once.
+async function ensureCode(u) {
+  try {
+    const us = (await getDoc(doc(db, "users", u.uid))).data(), code = us?.referralCode; if (!code) return;
+    const r = doc(db, "referralCodes", code);
+    if (!(await getDoc(r)).exists()) await setDoc(r, { uid: u.uid, createdAt: serverTimestamp() });
+  } catch (e) {}
+}
+// A verified new user who joined with a referral code files one pending referral for admin review.
+async function claimReferral(u) {
+  try {
+    await u.getIdToken(true);
+    const code = (await getDoc(doc(db, "users", u.uid))).data()?.referredByCode; if (!code) return;
+    const rc = await getDoc(doc(db, "referralCodes", code)); if (!rc.exists() || rc.data().uid === u.uid) return;
+    await setDoc(doc(db, "referrals", u.uid), { referrerUid: rc.data().uid, referredUid: u.uid, referredEmail: u.email, code, status: "pending", createdAt: serverTimestamp() });
+  } catch (e) {} // already filed, or not eligible: nothing to do
+}
 
 async function load() {
   const uid = auth.currentUser.uid;
   const ss = await getDoc(doc(db, "platformSettings", "main"));
-  const S = { prices: { monthly: 299, quarterly: 499, yearly: 999 }, ...(ss.exists() ? ss.data() : {}) };
+  if (ss.exists()) { const d = ss.data(); S = { ...S, ...d, prices: { ...S.prices, ...(d.prices || {}) } }; }
   const ia = $("invAmt"); if (ia) ia.textContent = S.referralCommission ?? 50;
   $("ann").textContent = S.announcement || ""; $("ann").classList.toggle("hide", !S.announcement);
   const Q = (c, f, v) => getDocs(query(collection(db, c), where(f, "==", v)));
@@ -28,22 +91,23 @@ async function load() {
     else {
       if (m) w.append(mk("p", "Rejected: " + m.feedback + ". You may resubmit.", "small"));
       const i = mk("input"); i.placeholder = "Public video URL (https://…)"; const b = mk("button", "Submit video", "btn");
-      b.onclick = () => run("submitVideo", { campaignId: d.id, url: i.value }, "Submitted for review."); w.append(i, b);
+      b.onclick = () => act(() => submitVideo(c, d.id, !!m, i.value), "Submitted for review.", "Could not submit. Check that your email is verified and the campaign is still open."); w.append(i, b);
     }
     cb.append(w);
   });
 
   const mb = $("memb"); mb.textContent = ""; const u = us.data();
-  mb.append(mk("p", u.membershipStatus === "active" && u.membershipExpiresAt ? "Active until " + day(u.membershipExpiresAt) : "Status: " + u.membershipStatus, "small"));
+  const exp = u.membershipExpiresAt?.seconds && u.membershipExpiresAt.seconds * 1000 <= Date.now(), live = u.blueTick && !exp;
+  mb.append(mk("p", u.membershipStatus === "active" && u.membershipExpiresAt ? (exp ? "Expired on " : "Active until ") + day(u.membershipExpiresAt) : "Status: " + u.membershipStatus, "small"));
   mb.append(mk("p", "Blue Tick is a paid premium badge. It does not verify your identity. Pay via eSewa/Khalti as instructed by admin, then enter the payment reference. Admin activates it after confirming payment.", "mut small"));
   const sel = mk("select"); [["monthly", "Monthly (1 month)"], ["quarterly", "Quarterly (3 months)"], ["yearly", "Yearly (1 year)"]].forEach(([k, l]) => { const o = mk("option", l + " — NPR " + S.prices[k]); o.value = k; sel.append(o); });
-  const pr = mk("input"); pr.placeholder = "Payment reference / transaction ID"; const rb = mk("button", u.blueTick ? "Request renewal" : "Request membership", "btn");
-  rb.onclick = () => run("requestMembership", { plan: sel.value, paymentRef: pr.value }, "Request sent. Admin will verify payment.");
+  const pr = mk("input"); pr.placeholder = "Payment reference / transaction ID"; const rb = mk("button", live ? "Request renewal" : "Request membership", "btn");
+  rb.onclick = () => act(() => requestMembership(sel.value, pr.value), "Request sent. Admin will verify payment.", "Could not send. You may already have a pending request.");
   const qr = mk("img"); qr.src = "esewa-qr.png"; qr.alt = "eSewa QR"; qr.style.cssText = "max-width:240px;width:100%;border-radius:12px;display:block;margin:8px 0";
   qr.onerror = () => qr.remove();
   mb.append(mk("p", "Scan with eSewa, pay the exact plan amount, then enter the transaction ID below.", "small"), qr, sel, pr, rb);
   mems.docs.map((d) => d.data()).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)).slice(0, 5)
-    .forEach((m) => mb.append(sep(mk("div", m.plan + " · NPR " + m.price + " · " + m.status + (m.reason ? " — " + m.reason : ""), "small"))));
+    .forEach((m) => mb.append(sep(mk("div", m.plan + " · NPR " + (m.price ?? S.prices[m.plan]) + " · " + m.status + (m.reason ? " — " + m.reason : ""), "small"))));
 
   const nb = $("nts"); if (!ns.empty) nb.textContent = "";
   ns.docs.sort((a, b) => (b.data().createdAt?.seconds || 0) - (a.data().createdAt?.seconds || 0)).forEach((d) => {
@@ -51,6 +115,7 @@ async function load() {
     if (n.read === false && n.userId === uid) w.onclick = () => updateDoc(d.ref, { read: true }).then(() => (w.firstChild.style.fontWeight = "normal")); nb.append(w);
   });
 }
-$("wb").onclick = () => run("requestWithdrawal", { amount: $("wa").value, method: $("wm").value, holderName: $("wn").value, accountId: $("wi").value, confirm: $("wc").checked }, "Withdrawal requested. Funds are locked until reviewed.");
-onAuthStateChanged(auth, (u) => { if (!u) return; load().catch((e) => say(e.message));
-  if (u.emailVerified && !sessionStorage.cr) { sessionStorage.cr = 1; call("claimReferral").catch(() => {}); } });
+$("wb").onclick = () => act(() => requestWithdrawal({ amount: $("wa").value, method: $("wm").value, holderName: $("wn").value, accountId: $("wi").value, confirm: $("wc").checked }),
+  "Withdrawal requested. Admin will review it.", "Could not request withdrawal. Check the amount and balance, and that you have no open request.", () => setTimeout(() => location.reload(), 1200));
+onAuthStateChanged(auth, async (u) => { if (!u) return; await ensureCode(u); load().catch((e) => say(e.message));
+  if (u.emailVerified && !sessionStorage.cr) { sessionStorage.cr = 1; claimReferral(u); } });
