@@ -81,7 +81,7 @@ service cloud.firestore {
         && existsAfter(/databases/$(db)/documents/withdrawalLocks/$(request.auth.uid))
         && getAfter(/databases/$(db)/documents/withdrawalLocks/$(request.auth.uid)).data.withdrawalId == id;
       allow update: if isAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reason','reviewedBy','reviewedAt','paymentRef','paidAt']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reason','reviewedBy','reviewedAt','paymentRef','paidAt','tdsRate','tdsAmount','netAmount']);
       allow delete: if false;
     }
     match /withdrawalLocks/{uid} {
@@ -158,7 +158,7 @@ service cloud.firestore {
         && request.resource.data.referrerUid == get(/databases/$(db)/documents/referralCodes/$(request.resource.data.code)).data.uid
         && request.resource.data.referrerUid != request.auth.uid;
       allow update: if isAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reason','reviewedBy','reviewedAt']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reason','reviewedBy','reviewedAt','creatorBonusPaid','creatorBonusPaidAt']);
       allow delete: if false;
     }
 

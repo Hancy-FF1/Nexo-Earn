@@ -16,7 +16,9 @@
       <div class="sub" style="margin:10px 0 14px"><span>Total earned<b>NPR <span id="tot">0</span></b></span><span>Locked<b>NPR <span id="pen">0</span></b></span></div>
       <button class="btn wide" id="wbtn" disabled>Minimum not reached</button><p class="mut small" id="wnote" style="text-align:center;margin-top:8px"></p></div>
     <div class="two"><button data-go="earn">📊 Analytics</button><button data-go="hist">🕘 History</button></div>
-    <div class="tile pink"><div class="ic">🎁</div><div class="tx"><h3>Invite &amp; Earn</h3><span class="mut small">Earn NPR <span id="invAmt">50</span> for every verified friend</span></div><button class="pill" id="inv">Invite</button></div>
+    <div class="card" id="creatorLevel"><h3 style="margin:0 0 8px">🏆 Creator level</h3><b id="creatorTier">Silver</b><span class="mut small" id="creatorLevelText">Level 1 of 4</span><div style="height:8px;background:#eee9f7;border-radius:99px;margin:12px 0;overflow:hidden"><div id="creatorProgress" style="height:100%;width:0;background:var(--pri);border-radius:99px"></div></div><div class="xl"><span id="creatorEarned">NPR 0</span><span id="creatorNext">NPR 10,000 to Gold</span></div></div>
+    <div class="card"><h3 style="margin-top:0">👥 Invite friends</h3><p class="mut small">Earn NPR 20 for every verified friend, plus NPR 20 more when they become a creator with 3 approved videos.</p><div class="two"><div><b id="verifiedFriends">0</b><div class="mut small">Verified friends</div></div><div><b id="pendingFriends">0</b><div class="mut small">Pending friends</div></div></div><label>Your invite code</label><div style="display:flex;gap:8px"><input id="inviteCode" readonly style="font-weight:700;letter-spacing:2px"><button class="btn" id="copyInvite">Copy</button></div><button class="btn wide" id="shareInvite">↗ Share invite link</button><p class="mut small" id="inviteEarned">Earned from invites so far: NPR 0</p><div id="inviteMilestones"></div></div>
+    <div class="tile pink"><div class="ic">🎁</div><div class="tx"><h3>Invite &amp; Earn</h3><span class="mut small">Earn NPR <span id="invAmt">20</span> for every verified friend</span></div><button class="pill" id="inv">Invite</button></div>
     <div class="tile blue"><div class="ic b">✔</div><div class="tx"><h3>Blue Tick</h3><span class="mut small" id="mem">Not active</span></div><button class="pill b" id="getTick">Open</button></div>
     <h2>Notifications</h2><div class="card" id="nts"><span class="mut">No notifications.</span></div>
   </section>
@@ -48,6 +50,8 @@
     <h2>Transactions</h2><div class="card" id="txs"><span class="mut">No transactions yet.</span></div>
   </section>
 
+  <section id="t_receipt" class="hide"><h2>Withdrawal receipt</h2><div class="card" id="receiptCard"><p class="mut">Select a completed withdrawal from History.</p></div><button class="btn ghost" id="receiptBack">Back to history</button></section>
+
   <section id="t_acct" class="hide">
     <h2>Account</h2>
     <div class="acc">
@@ -57,8 +61,8 @@
         <button class="btn" id="save">Save profile</button></div></details>
       <details id="dMem"><summary><span class="ib">✔</span>Blue Tick membership</summary><div class="body" id="memb"></div></details>
       <details><summary><span class="ib">🎁</span>Referral program</summary><div class="body">
-        <p class="mut small" id="refLock">Available to active Blue Tick members only (NPR 50 per eligible, verified referral).</p>
-        <div id="refOn" class="hide"><input id="rl" readonly><button class="btn" id="cp">Copy link</button></div></div></details>
+        <p class="mut small" id="refLock">Invite friends and earn NPR 20 for each verified signup. Earn another NPR 20 when they publish 3 approved campaign videos.</p>
+        <div id="refOn"><input id="rl" readonly><button class="btn" id="cp">Copy link</button></div></div></details>
       <button class="item" id="out" style="color:var(--pri)"><span class="ib">🚪</span>Logout</button>
     </div>
   </section>
@@ -76,7 +80,7 @@ const $ = (id) => document.getElementById(id);
 const mk = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; };
 const say = (t, ok) => { $("msg").textContent = t; $("msg").className = "msg " + (ok ? "ok" : "err"); scrollTo(0, 0); };
 const sec = (t) => t?.seconds || 0, fmt = (n) => Number(n || 0).toLocaleString();
-const TABS = ["home", "camp", "earn", "hist", "acct"], NAV = { hist: "earn" };
+const TABS = ["home", "camp", "earn", "hist", "acct", "receipt"], NAV = { hist: "earn" };
 function go(t) { TABS.forEach((x) => $("t_" + x).classList.toggle("hide", x !== t));
   ["home", "camp", "earn", "acct"].forEach((x) => $("n_" + x).classList.toggle("on", x === (NAV[t] || t)));
   $("stk").classList.toggle("hide", t !== "earn"); scrollTo(0, 0); }
@@ -84,7 +88,7 @@ document.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => go(b.da
 function chips(id, items, init, cb) { const box = $(id); items.forEach(([v, l]) => { const b = mk("button", l); if (v === init) b.className = "on";
   b.onclick = () => { [...box.children].forEach((c) => (c.className = "")); b.className = "on"; cb(v); }; box.append(b); }); }
 
-let ref, D, S = { minWithdrawal: 1000, maxWithdrawal: 2000 }, TX = [], WD = [], days = 30, filt = "all";
+let ref, D, S = { minWithdrawal: 1000, maxWithdrawal: 2000 }, TX = [], WD = [], REF = [], days = 30, filt = "all";
 
 function renderBal() {
   const need = S.minWithdrawal - D.availableBalance, b = $("wbtn"), k = $("stk"), n = $("wnote");
@@ -116,12 +120,31 @@ function renderHist() {
   rows.forEach((w) => { const c = mk("div", null, "wcard"), tx = mk("div", null, "tx");
     tx.append(mk("b", `${NAME[w.method] || w.method} •••• ${String(w.accountId).slice(-4)}`), mk("br"),
       mk("span", `${sec(w.createdAt) ? new Date(sec(w.createdAt) * 1000).toLocaleDateString() : ""} • NX-WD-${w.id.slice(0, 6).toUpperCase()}`, "mut small"), mk("br"), mk("span", LBL[w.status] || w.status, "st " + w.status));
-    c.append(mk("div", (NAME[w.method] || "?")[0], "wi" + (w.method === "khalti" ? " k" : w.method === "bank" ? " b" : "")), tx, mk("div", "NPR " + fmt(w.amount), "amt")); box.append(c); });
+    c.append(mk("div", (NAME[w.method] || "?")[0], "wi" + (w.method === "khalti" ? " k" : w.method === "bank" ? " b" : "")), tx, mk("div", "NPR " + fmt(w.amount), "amt")); c.style.cursor="pointer"; c.onclick=()=>showReceipt(w); box.append(c); });
 }
 function renderTx() { const box = $("txs"); if (!TX.length) return; box.textContent = "";
   TX.slice(0, 30).forEach((t) => { const r = mk("div", null, "row"); r.style.cssText = "display:flex;justify-content:space-between;gap:8px;font-size:14px";
     r.append(mk("span", t.type.replace(/_/g, " ") + " · " + t.status), mk("b", (t.amount > 0 ? "+" : "") + fmt(t.amount))); box.append(r); }); }
 
+function showReceipt(w) {
+  go("receipt"); const box=$("receiptCard"); box.textContent="";
+  box.style.cssText="max-width:440px;margin:0 auto;padding:22px 20px;border:1px solid #e5e7eb;border-radius:20px;background:#fff;box-shadow:0 8px 24px rgba(25,20,45,.08);color:#171717";
+  const center=mk("div",null); center.style.cssText="text-align:center;padding:8px 0 20px";
+  center.append(mk("div","●","")); center.lastChild.style.cssText="margin:0 auto 12px;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:#eee7ff;color:#7544c8;font-size:26px";
+  center.append(mk("div","Amount withdrawn","mut small")); const gross=mk("h2","NPR "+fmt(w.amount)); gross.style.cssText="font-size:28px;margin:8px 0;color:#111"; center.append(gross);
+  const status=mk("span",LBL[w.status]||w.status); status.style.cssText="display:inline-block;padding:6px 13px;border-radius:20px;background:"+(w.status==="paid"?"#e8f8ed":"#fff7d6")+";color:"+(w.status==="paid"?"#21834a":"#8a6b00")+";font-size:12px;font-weight:700"; center.append(status); box.append(center);
+  const line=mk("div"); line.style.cssText="height:1px;background:#e5e7eb;margin:0 -20px 14px"; box.append(line);
+  const add=(k,v,bold=false,green=false)=>{const r=mk("div",null);r.style.cssText="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:9px 0;border-bottom:1px solid #f0f0f0;font-size:13px";r.append(mk("span",k));const val=mk("b",String(v??"—"));val.style.cssText="text-align:right;max-width:58%;overflow-wrap:anywhere;color:"+(green?"#16834a":"#242424")+";font-weight:"+(bold?800:600);r.append(val);box.append(r);};
+  add("Reference ID","NX-WD-"+w.id.slice(0,8).toUpperCase()); add("Creator",D?.handle||D?.displayName||"NEXO Creator"); add("Date",sec(w.paidAt||w.createdAt)?new Date(sec(w.paidAt||w.createdAt)*1000).toLocaleString():"—"); add("Method",NAME[w.method]||w.method); add("Account",w.accountId); add("Payment reference",w.paymentRef||"Awaiting admin payment");
+  const paid=w.status==="paid", rate=paid?Number(w.tdsRate??1):null, tds=paid?Number(w.tdsAmount??Math.round(Number(w.amount)*rate/100)):null, net=paid?Number(w.netAmount??(Number(w.amount)-tds)):null;
+  add("Gross amount","NPR "+fmt(w.amount)); add(paid?`TDS (${rate}%)`:"TDS",paid?"− NPR "+fmt(tds):"Calculated after payment"); add("Net amount",paid?"NPR "+fmt(net):"Pending",true,true);
+  if(w.status!=="paid"){const note=mk("p","Final TDS and net payout will appear here after the admin processes the withdrawal.","mut small");note.style.cssText="line-height:1.5;margin:16px 0 0";box.append(note);}
+}
+$("receiptBack").onclick=()=>go("hist");
+function renderReferrals(){const verified=REF.filter(x=>x.status==="approved").length,pending=REF.filter(x=>x.status==="pending").length; $("verifiedFriends").textContent=verified;$("pendingFriends").textContent=pending;$("inviteEarned").textContent="Earned from invites so far: NPR "+fmt(D.referralEarnings||0);$("inviteCode").value=D.referralCode||"—";const url=new URL("login.html?ref="+encodeURIComponent(D.referralCode||""),location.href).href;$("rl").value=url;const ms=[["Silver",3],["Gold",10],["Diamond",30],["Ambassador",100]];const m=$("inviteMilestones");m.textContent="";ms.forEach(([name,n])=>{const row=mk("div",null,"row");row.style.cssText="display:flex;justify-content:space-between;gap:10px";row.append(mk("span",name),mk("b",verified+"/"+n+(verified>=n?" ✓":"")));m.append(row);});}
+function renderCreator(){const earned=Number(D.totalEarned||0),levels=[["Silver",0],["Gold",10000],["Diamond",25000],["Ambassador",50000]];let idx=0;levels.forEach((x,i)=>{if(earned>=x[1])idx=i;});const next=levels[Math.min(idx+1,3)][1],base=levels[idx][1],pct=idx===3?100:Math.max(0,Math.min(100,(earned-base)/(next-base)*100));$("creatorTier").textContent=levels[idx][0];$("creatorLevelText").textContent="Level "+(idx+1)+" of 4";$("creatorProgress").style.width=pct+"%";$("creatorEarned").textContent="NPR "+fmt(earned);$("creatorNext").textContent=idx===3?"Top creator level":"NPR "+fmt(next-earned)+" to "+levels[idx+1][0];}
+$("copyInvite").onclick=async()=>{try{await navigator.clipboard.writeText($("rl").value);say("Invite link copied.",true);}catch(e){say("Copy failed. Please copy the link manually.");}};
+$("shareInvite").onclick=async()=>{const url=$("rl").value;try{if(navigator.share)await navigator.share({title:"Join NEXO Studio",text:"Join using my invite link!",url});else{await navigator.clipboard.writeText(url);say("Invite link copied.",true);}}catch(e){if(e.name!=="AbortError")say("Could not share invite link.");}};
 chips("pch", [[7, "7 Days"], [30, "30 Days"], [90, "90 Days"]], 30, (v) => { days = v; renderEarn(); });
 chips("fch", [["all", "All"], ["pending", "Pending"], ["processing", "Processing"], ["paid", "Completed"], ["rejected", "Rejected"]], "all", (v) => { filt = v; renderHist(); });
 
@@ -130,11 +153,11 @@ onAuthStateChanged(auth, async (u) => {
   $("verify").classList.toggle("hide", u.emailVerified); ref = doc(db, "users", u.uid);
   try {
     const Q = (c, n) => getDocs(query(collection(db, c), where("userId", "==", u.uid), limit(n)));
-    const [s, st, tx, wd] = await Promise.all([getDoc(ref), getDoc(doc(db, "platformSettings", "main")), Q("walletTransactions", 200), Q("withdrawals", 100)]);
+    const [s, st, tx, wd, rr] = await Promise.all([getDoc(ref), getDoc(doc(db, "platformSettings", "main")), Q("walletTransactions", 200), Q("withdrawals", 100), getDocs(query(collection(db,"referrals"),where("referrerUid","==",u.uid),limit(500)))]);
     if (!s.exists()) return say("Profile not found. Please contact support.");
     D = s.data(); if (st.exists()) S = { ...S, ...st.data() };
     const by = (a, b) => sec(b.createdAt) - sec(a.createdAt);
-    TX = tx.docs.map((d) => ({ id: d.id, ...d.data() })).sort(by); WD = wd.docs.map((d) => ({ id: d.id, ...d.data() })).sort(by);
+    TX = tx.docs.map((d) => ({ id: d.id, ...d.data() })).sort(by); WD = wd.docs.map((d) => ({ id: d.id, ...d.data() })).sort(by); REF = rr.docs.map(d=>({id:d.id,...d.data()}));
     // Free mode: the balance is only deducted when admin pays, so an open request is shown as "locked" here.
     const open = WD.find((w) => ["pending", "processing"].includes(w.status));
     D.openWithdrawal = !!open; D.pendingBalance = open ? open.amount : 0; D.availableBalance = Math.max(0, (D.availableBalance || 0) - D.pendingBalance);
@@ -145,7 +168,7 @@ onAuthStateChanged(auth, async (u) => {
     $("bal").textContent = fmt(D.availableBalance); $("pen").textContent = fmt(D.pendingBalance); $("tot").textContent = fmt(D.totalEarned);
     const on = D.blueTick && D.membershipStatus === "active"; $("tick").classList.toggle("hide", !D.blueTick);
     $("mem").textContent = on ? "Active" : "Not active — get your badge";
-    if (on) { $("refLock").classList.add("hide"); $("refOn").classList.remove("hide"); $("rl").value = new URL("login.html?ref=" + D.referralCode, location.href).href; }
+    renderReferrals(); renderCreator();
     renderBal(); renderEarn(); renderHist(); renderTx();
   } catch (e) { say(friendlyError(e)); }
 });
