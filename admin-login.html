@@ -2,6 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>Admin Login — NEXO EARN</title><link rel="stylesheet" href="css/style.css">
+<script src="js/loader.js"></script>
 </head><body>
 <nav><div class="logo">NEXO <b>EARN</b> · Admin</div></nav>
 <div class="wrap" style="max-width:440px"><div class="card" style="margin-top:20px">
@@ -12,6 +13,8 @@
 </div></div>
 <script type="module">
 import { auth, db } from "./js/firebase.js";
+import { redirectIfLoggedIn, markLogin } from "./js/session.js";
+redirectIfLoggedIn();
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 const $ = (id) => document.getElementById(id);
@@ -22,7 +25,7 @@ $("f").onsubmit = async (e) => {
     const t = await c.user.getIdTokenResult(true);
     let ok = false; try { const profile = await getDoc(doc(db, "users", c.user.uid)); ok = profile.exists() && profile.data().role === "admin"; } catch (e) {}
     if (!ok) { await signOut(auth); throw new Error("This account is not authorized as admin."); }
-    location.href = "admin.html";
+    markLogin(); location.href = "admin.html";
   } catch (err) { $("msg").textContent = err.code ? "Wrong email or password." : err.message; $("msg").className = "msg err"; }
   $("go").disabled = false;
 };

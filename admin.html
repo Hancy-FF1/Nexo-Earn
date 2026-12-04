@@ -3,6 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>Admin — NEXO EARN</title><link rel="stylesheet" href="css/style.css">
 <style>.row{padding:10px 0;border-bottom:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}.row .btn{padding:6px 10px;font-size:13px;margin:6px 6px 0 0}textarea{width:100%;min-height:90px;padding:12px 14px;margin:6px 0 12px;border-radius:15px;border:1px solid #e5e0ef;background:#fff;color:var(--tx);font:16px Poppins,sans-serif}</style>
+<script src="js/loader.js"></script>
 </head><body>
 <nav><div><div class="logo">NEXO <b>Studio</b> · Admin</div><div class="mut small">Control panel</div></div><button class="btn ghost" id="out">Logout</button></nav>
 <div class="wrap hide" id="app">
@@ -47,6 +48,7 @@
 </div>
 <script type="module">
 import { auth, db } from "./js/firebase.js";
+import { expireIfOld } from "./js/session.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import * as F from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const { collection, query, where, orderBy, limit, getDocs, getDoc, doc, writeBatch, runTransaction, serverTimestamp, increment, Timestamp, setDoc } = F;
@@ -373,7 +375,7 @@ $("stSave").onclick = async () => { try { await saveSettings({ referralCommissio
 LOAD.logs = async () => { const s = await getDocs(query(collection(db, "adminLogs"), orderBy("createdAt", "desc"), limit(50))), b = $("loglist"); b.textContent = "";
   s.docs.forEach((d) => { const x = d.data(); b.append(mk("div", `${ts(x.createdAt)} · ${x.action} · ${x.ref} · admin ${x.adminUid}`, "row")); }); };
 
-onAuthStateChanged(auth, async (u) => { if (!u) return (location.href = "admin-login.html");
-  let ok = false; try { const profile = await getDoc(doc(db, "users", u.uid)); ok = profile.exists() && profile.data().role === "admin"; } catch (e) {} if (!ok) return kick(); $("app").classList.remove("hide"); getSettings().then((x) => (PR = x.prices)).catch(() => {}); fillForm(); tab("overview"); });
+onAuthStateChanged(auth, async (u) => { if (!u || await expireIfOld()) return (location.href = "admin-login.html");
+  let ok = false; try { const profile = await getDoc(doc(db, "users", u.uid)); ok = profile.exists() && profile.data().role === "admin"; } catch (e) {} if (!ok) return kick(); $("app").classList.remove("hide"); window.NXLoader && NXLoader.hide(); getSettings().then((x) => (PR = x.prices)).catch(() => {}); fillForm(); tab("overview"); });
 $("out").onclick = kick;
 </script></body></html>

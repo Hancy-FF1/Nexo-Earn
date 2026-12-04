@@ -2,6 +2,7 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>NEXO Studio</title><meta name="theme-color" content="#f7f7f8"><link rel="stylesheet" href="css/style.css">
+<script src="js/loader.js"></script>
 </head><body>
 <header class="top"><div><div class="logo" id="ttl">NEXO <b>Studio</b> 🇳🇵</div><div class="mut small" id="sub">Your creator workspace</div></div>
   <button class="pill" id="bell" style="background:#ede7fe;color:#8b5cf6">🔔</button></header>
@@ -74,6 +75,7 @@
 <script type="module">
 import { auth, db } from "./js/firebase.js";
 import { logoutUser, resendVerification, friendlyError } from "./js/auth.js";
+import { expireIfOld } from "./js/session.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, getDoc, updateDoc, collection, query, where, limit, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const $ = (id) => document.getElementById(id);
@@ -149,7 +151,7 @@ chips("pch", [[7, "7 Days"], [30, "30 Days"], [90, "90 Days"]], 30, (v) => { day
 chips("fch", [["all", "All"], ["pending", "Pending"], ["processing", "Processing"], ["paid", "Completed"], ["rejected", "Rejected"]], "all", (v) => { filt = v; renderHist(); });
 
 onAuthStateChanged(auth, async (u) => {
-  if (!u) return (location.href = "login.html");
+  if (!u || await expireIfOld()) return (location.href = "login.html");
   $("verify").classList.toggle("hide", u.emailVerified); ref = doc(db, "users", u.uid);
   try {
     const Q = (c, n) => getDocs(query(collection(db, c), where("userId", "==", u.uid), limit(n)));
@@ -170,7 +172,7 @@ onAuthStateChanged(auth, async (u) => {
     $("mem").textContent = on ? "Active" : "Not active — get your badge";
     renderReferrals(); renderCreator();
     renderBal(); renderEarn(); renderHist(); renderTx();
-  } catch (e) { say(friendlyError(e)); }
+  } catch (e) { say(friendlyError(e)); } finally { window.NXLoader && NXLoader.hide(); }
 });
 const toTick = () => { go("acct"); $("dMem").open = true; };
 const invite = async () => { if (D && D.blueTick && D.membershipStatus === "active") { await navigator.clipboard.writeText($("rl").value); say("Referral link copied.", true); }
