@@ -122,3 +122,15 @@ footer{color:var(--mut)}
   .hero{padding-top:54px}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+/* Animated notice (admin controlled) */
+.nx-notice{display:flex;align-items:center;gap:10px;background:linear-gradient(90deg,#f3efff,#fff1f4);border:1.5px solid #d9ccfb;border-radius:16px;padding:10px 14px;margin:0 0 12px;overflow:hidden;animation:nxGlow 2.4s ease-in-out infinite}
+.nx-notice.hide{display:none}
+.nx-ic{flex:none;font-size:18px;display:inline-block;transform-origin:50% 0;animation:nxBell 1.8s ease-in-out infinite}
+.nx-track{flex:1;min-width:0;overflow:hidden;white-space:nowrap;font-size:14px;font-weight:500;color:#4c2fa8}
+.nx-text{display:inline-block;padding-left:100%;animation:nxScroll 14s linear infinite}
+.nx-notice:active .nx-text{animation-play-state:paused}
+@keyframes nxScroll{to{transform:translateX(-100%)}}
+@keyframes nxBell{0%,60%,100%{transform:rotate(0)}10%{transform:rotate(16deg)}20%{transform:rotate(-14deg)}30%{transform:rotate(10deg)}40%{transform:rotate(-6deg)}}
+@keyframes nxGlow{0%,100%{box-shadow:0 0 0 0 rgba(139,92,246,0)}50%{box-shadow:0 0 0 4px rgba(139,92,246,.14)}}
+@media(prefers-reduced-motion:reduce){.nx-text{animation:none;padding-left:0;white-space:normal}.nx-track{white-space:normal}.nx-ic,.nx-notice{animation:none}}
