@@ -17,8 +17,8 @@
       <button class="btn wide" id="wbtn" disabled>Minimum not reached</button><p class="mut small" id="wnote" style="text-align:center;margin-top:8px"></p></div>
     <div class="two"><button data-go="earn">📊 Analytics</button><button data-go="hist">🕘 History</button></div>
     <div class="card" id="creatorLevel"><h3 style="margin:0 0 8px">🏆 Creator level</h3><b id="creatorTier">Silver</b><span class="mut small" id="creatorLevelText">Level 1 of 4</span><div style="height:8px;background:#eee9f7;border-radius:99px;margin:12px 0;overflow:hidden"><div id="creatorProgress" style="height:100%;width:0;background:var(--pri);border-radius:99px"></div></div><div class="xl"><span id="creatorEarned">NPR 0</span><span id="creatorNext">NPR 10,000 to Gold</span></div></div>
-    <div class="card"><h3 style="margin-top:0">👥 Invite friends</h3><p class="mut small">Earn NPR 20 for every verified friend, plus NPR 20 more when they become a creator with 3 approved videos.</p><div class="two"><div><b id="verifiedFriends">0</b><div class="mut small">Verified friends</div></div><div><b id="pendingFriends">0</b><div class="mut small">Pending friends</div></div></div><label>Your invite code</label><div style="display:flex;gap:8px"><input id="inviteCode" readonly style="font-weight:700;letter-spacing:2px"><button class="btn" id="copyInvite">Copy</button></div><button class="btn wide" id="shareInvite">↗ Share invite link</button><p class="mut small" id="inviteEarned">Earned from invites so far: NPR 0</p><div id="inviteMilestones"></div></div>
-    <div class="tile pink"><div class="ic">🎁</div><div class="tx"><h3>Invite &amp; Earn</h3><span class="mut small">Earn NPR <span id="invAmt">20</span> for every verified friend</span></div><button class="pill" id="inv">Invite</button></div>
+    <div class="card"><h3 style="margin-top:0">👥 Invite friends</h3><p class="mut small">Earn NPR 50 for every referral, plus NPR 30 more when they buy Blue Tick.</p><div class="two"><div><b id="verifiedFriends">0</b><div class="mut small">Verified friends</div></div><div><b id="pendingFriends">0</b><div class="mut small">Pending friends</div></div></div><label>Your invite code</label><div style="display:flex;gap:8px"><input id="inviteCode" readonly style="font-weight:700;letter-spacing:2px"><button class="btn" id="copyInvite">Copy</button></div><button class="btn wide" id="shareInvite">↗ Share invite link</button><p class="mut small" id="inviteEarned">Earned from invites so far: NPR 0</p><div id="inviteMilestones"></div></div>
+    <div class="tile pink"><div class="ic">🎁</div><div class="tx"><h3>Invite &amp; Earn</h3><span class="mut small">Earn NPR <span id="invAmt">50</span> for every verified friend</span></div><button class="pill" id="inv">Invite</button></div>
     <div class="tile blue"><div class="ic b">✔</div><div class="tx"><h3>Blue Tick</h3><span class="mut small" id="mem">Not active</span></div><button class="pill b" id="getTick">Open</button></div>
     <h2>Notifications</h2><div class="card" id="nts"><span class="mut">No notifications.</span></div>
   </section>
@@ -29,7 +29,7 @@
     <div class="chips" id="pch"></div>
     <div class="card"><div class="mut">💳 Available to withdraw</div><div class="big2"><span class="small">NPR</span> <span id="bal2">0</span></div>
       <div class="pend hide" id="pbar">NPR <span id="pen2">0</span> locked — withdrawal under review</div>
-      <div class="small"><b>eSewa, Khalti or bank transfer</b><br><span class="mut">Choose where your payout goes in the form below</span></div></div>
+      <div class="small"><b>eSewa withdrawal only</b><br><span class="mut">Khalti and Bank are not available now</span></div></div>
     <div class="card"><span class="chg" id="eChg"></span><div class="mut">Earned · Last <span class="dd">30</span> days</div>
       <div class="big2"><span class="small">NPR</span> <span id="eNow">0</span></div><div class="mut small" id="ePrev"></div>
       <div class="bars" id="chart"></div><div class="xl"><span id="x1"></span><span id="x2"></span><span id="x3"></span></div></div>
@@ -38,7 +38,7 @@
     <div class="wcard"><div class="wi" style="background:#e8f9ee;color:#22c55e">👥</div><div class="tx"><b>Referral rewards</b><br><span class="mut small">Invited users</span></div><div style="text-align:right"><div class="amt">NPR <span id="re">0</span></div><span class="mut small"><span id="rp1">0</span>% of total</span></div></div>
     <h2 id="wform">Request withdrawal</h2><div class="card">
       <label>Amount (NPR)</label><input id="wa" type="number" inputmode="numeric">
-      <label>Method</label><select id="wm"><option value="esewa">eSewa</option><option value="khalti">Khalti</option><option value="bank">Bank</option></select>
+      <label>Method</label><select id="wm"><option value="esewa">eSewa</option><option value="khalti" disabled>Khalti - Not available now</option><option value="bank" disabled>Bank - Not available now</option></select>
       <label>Account holder name</label><input id="wn"><label>Wallet / account number</label><input id="wi">
       <label><input type="checkbox" id="wc" style="width:auto;margin-right:6px"> I confirm these details are correct</label><br><br>
       <button class="btn wide" id="wb">Request withdrawal</button></div>
@@ -61,7 +61,7 @@
         <button class="btn" id="save">Save profile</button></div></details>
       <details id="dMem"><summary><span class="ib">✔</span>Blue Tick membership</summary><div class="body" id="memb"></div></details>
       <details><summary><span class="ib">🎁</span>Referral program</summary><div class="body">
-        <p class="mut small" id="refLock">Invite friends and earn NPR 20 for each verified signup. Earn another NPR 20 when they publish 3 approved campaign videos.</p>
+        <p class="mut small" id="refLock">Invite friends and earn NPR 50 for each verified referral. Earn another NPR 30 when they buy Blue Tick.</p>
         <div id="refOn"><input id="rl" readonly><button class="btn" id="cp">Copy link</button></div></div></details>
       <button class="item" id="out" style="color:var(--pri)"><span class="ib">🚪</span>Logout</button>
     </div>

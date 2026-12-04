@@ -33,7 +33,7 @@
   <section id="s_submissions" class="hide"></section><section id="s_referrals" class="hide"></section>
   <section id="s_memberships" class="hide"></section><section id="s_withdrawals" class="hide"></section>
   <section id="s_settings" class="hide"><div class="card">
-    <label>Verified friend reward (NPR)</label><input id="st_ref" type="number"><label>Creator bonus after 3 approved videos (NPR)</label><input id="st_creator_ref" type="number"><label>Minimum withdrawal</label><input id="st_min" type="number">
+    <label>Referral reward (NPR)</label><input id="st_ref" type="number"><label>Blue Tick bonus when referred friend buys (NPR)</label><input id="st_creator_ref" type="number"><label>Minimum withdrawal</label><input id="st_min" type="number">
     <label>Maximum withdrawal</label><input id="st_max" type="number"><label>TDS rate (%) · Default 1%, maximum 1%</label><input id="st_tds" type="number" min="0" max="1" step="0.01"><small class="mut">TDS is calculated only when a withdrawal is marked Paid. No automatic 10% deduction.</small><label>Monthly price</label><input id="st_p1" type="number">
     <label>Quarterly price</label><input id="st_p2" type="number"><label>Yearly price</label><input id="st_p3" type="number">
     <label>Announcement</label><input id="st_ann"><label><input type="checkbox" id="st_m" style="width:auto"> Maintenance mode</label><br><br>
@@ -62,7 +62,7 @@ const clean = (v, n) => String(v ?? "").replace(/[<>]/g, "").trim().slice(0, n);
 const num = (v) => (v === "" || v == null ? NaN : Number(v));
 const need = (c, m = "Invalid request") => { if (!c) throw new Error(m); };
 const errMsg = (e) => (e?.code === "permission-denied" ? "Permission denied: rules not published yet, already processed, or this is not an admin account." : e?.message || "Something went wrong.");
-const DEFS = { referralCommission: 20, creatorReferralBonus: 20, minWithdrawal: 1000, maxWithdrawal: 2000, tdsRate: 1, prices: { monthly: 299, quarterly: 499, yearly: 999 } };
+const DEFS = { referralCommission: 50, creatorReferralBonus: 30, minWithdrawal: 1000, maxWithdrawal: 2000, tdsRate: 1, prices: { monthly: 299, quarterly: 499, yearly: 999 } };
 const MONTHS = { monthly: 1, quarterly: 3, yearly: 12 };
 let PR = DEFS.prices;
 async function getSettings(t) {
@@ -98,7 +98,7 @@ async function reviewSubmission(p) {
     const cref = doc(db, "campaigns", sd.campaignId), c = await t.get(cref); need(c.exists(), "Campaign not found");
     const bonusRefs = [];
     let bonusSettings = null;
-    if (d === "approve" && approvedCount >= 3) {
+    if (false) {
       for (const rr of refRows.docs) {
         const rref = doc(db, "referrals", rr.id), rs = await t.get(rref);
         if (rs.exists() && rs.data().status === "approved" && rs.data().creatorBonusPaid !== true) bonusRefs.push({ ref: rref, data: rs.data(), id: rr.id });
@@ -111,10 +111,6 @@ async function reviewSubmission(p) {
       need(!cd.maxParticipants || (cd.participants || 0) < cd.maxParticipants, "Campaign is full (max participants reached)");
       credit(t, sd.userId, sd.reward, "campaign", "Reward: " + sd.campaignTitle, id, "campaignEarnings");
       t.update(cref, { spent: INC(sd.reward), participants: INC(1) });
-      for (const item of bonusRefs) {
-        credit(t, item.data.referrerUid, bonusSettings.creatorReferralBonus ?? 20, "referral", "Creator bonus (3 approved videos)", item.id + "_creator", "referralEarnings");
-        t.update(item.ref, { creatorBonusPaid: true, creatorBonusPaidAt: TS() });
-      }
     }
     t.update(sref, { status: d === "approve" ? "approved" : d === "reject" ? "rejected" : "under_review", feedback: reason, reviewedBy: aid(), reviewedAt: TS() });
     if (d !== "review") notify(t, sd.userId, d === "approve" ? "Submission approved" : "Submission rejected", d === "approve" ? "NPR " + sd.reward + " added to your wallet." : reason);
@@ -141,8 +137,8 @@ async function reviewReferral(p) {
       need(ru.exists() && red.exists(), "User not found");
       need(Date.now() - rd.createdAt.toMillis() >= 864e5, "Referral must be at least 24 hours old");
       need(norm(ru.data().email) !== norm(red.data().email), "Same email on both accounts (fraud). Reject instead.");
-      credit(t, rd.referrerUid, S.referralCommission ?? 20, "referral", "Verified friend reward", id, "referralEarnings");
-      if (creatorVideos >= 3) { credit(t, rd.referrerUid, S.creatorReferralBonus ?? 20, "referral", "Creator bonus (3 approved videos)", id + "_creator", "referralEarnings"); t.update(rref, { creatorBonusPaid: true, creatorBonusPaidAt: TS() }); }
+      credit(t, rd.referrerUid, S.referralCommission ?? 50, "referral", "Verified friend reward", id, "referralEarnings");
+      if (red.data().blueTick === true && red.data().membershipStatus === "active") { credit(t, rd.referrerUid, S.creatorReferralBonus ?? 30, "referral", "Blue Tick bonus (friend bought Blue Tick)", id + "_creator", "referralEarnings"); t.update(rref, { creatorBonusPaid: true, creatorBonusPaidAt: TS() }); }
     }
     t.update(rref, { status: d === "approve" ? "approved" : "rejected", reason, reviewedBy: aid(), reviewedAt: TS() });
     notify(t, rd.referrerUid, d === "approve" ? "Referral approved" : "Referral rejected", d === "approve" ? "Referral reward added to your wallet." : reason);
@@ -156,6 +152,7 @@ async function reviewMembership(p) {
   await runTransaction(db, async (t) => {
     const mref = doc(db, "memberships", id), m = await t.get(mref); need(m.exists(), "Not found");
     const md = m.data(), uref = doc(db, "users", md.userId), u = await t.get(uref), S = await getSettings(t), lock = doc(db, "membershipLocks", md.userId);
+    const rref = doc(db, "referrals", md.userId), rs = d === "approve" ? await t.get(rref) : null; // referral doc id = referred user's uid
     if (d === "approve") {
       need(md.status === "pending", "Only pending requests can be activated");
       const cur = u.data().membershipExpiresAt?.toMillis() || 0, start = new Date(Math.max(Date.now(), cur));
@@ -164,6 +161,10 @@ async function reviewMembership(p) {
       t.update(mref, { status: "active", paymentVerified: true, verifiedBy: aid(), expiresAt: ts, reviewedAt: TS(), price: S.prices[md.plan] });
       t.update(uref, { blueTick: true, membershipStatus: "active", membershipExpiresAt: ts });
       t.delete(lock);
+      if (rs && rs.exists() && rs.data().status === "approved" && rs.data().creatorBonusPaid !== true) {
+        credit(t, rs.data().referrerUid, S.creatorReferralBonus ?? 30, "referral", "Blue Tick bonus (friend bought Blue Tick)", md.userId + "_creator", "referralEarnings");
+        t.update(rref, { creatorBonusPaid: true, creatorBonusPaidAt: TS() });
+      }
       notify(t, md.userId, "Blue Tick activated", "Your membership is active until " + exp.toDateString());
     } else if (d === "reject") {
       need(md.status === "pending", "Only pending requests can be rejected"); need(reason, "Reason required");
@@ -342,7 +343,7 @@ $("cfSave").onclick = async () => { const p = { id: $("cf_id").value, deadline: 
 LOAD.campaigns = async () => { const s = await getDocs(query(collection(db, "campaigns"), limit(100))), b = $("clist"); b.textContent = "";
   sorted(s).forEach((d) => { const c = d.data(), r = mk("div", `${c.title} · NPR ${c.reward} · ${c.status} · ${c.participants || 0} joined · spent ${c.spent || 0}/${c.budget}`, "row"); r.onclick = () => { fillForm(d.id, c); scrollTo(0, 0); }; b.append(r); }); };
 
-LOAD.settings = async () => { const s = await getDoc(doc(db, "platformSettings", "main")), d = { referralCommission: 20, creatorReferralBonus: 20, minWithdrawal: 1000, maxWithdrawal: 2000, tdsRate: 1, prices: { monthly: 299, quarterly: 499, yearly: 999 }, ...(s.exists() ? s.data() : {}) };
+LOAD.settings = async () => { const s = await getDoc(doc(db, "platformSettings", "main")), d = { referralCommission: 50, creatorReferralBonus: 30, minWithdrawal: 1000, maxWithdrawal: 2000, tdsRate: 1, prices: { monthly: 299, quarterly: 499, yearly: 999 }, ...(s.exists() ? s.data() : {}) };
   $("st_ref").value = d.referralCommission; $("st_creator_ref").value = d.creatorReferralBonus ?? 20; $("st_min").value = d.minWithdrawal; $("st_max").value = d.maxWithdrawal; $("st_tds").value = d.tdsRate ?? 1; $("st_p1").value = d.prices.monthly; $("st_p2").value = d.prices.quarterly; $("st_p3").value = d.prices.yearly;
   $("st_ann").value = d.announcement || ""; $("st_m").checked = !!d.maintenance; };
 $("stSave").onclick = async () => { try { await saveSettings({ referralCommission: $("st_ref").value, creatorReferralBonus: $("st_creator_ref").value, minWithdrawal: $("st_min").value, maxWithdrawal: $("st_max").value, tdsRate: $("st_tds").value,

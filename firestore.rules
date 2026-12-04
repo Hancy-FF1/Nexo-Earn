@@ -71,7 +71,7 @@ service cloud.firestore {
         && request.resource.data.amount >= setting('minWithdrawal', 1000)
         && request.resource.data.amount <= setting('maxWithdrawal', 2000)
         && request.resource.data.amount <= get(/databases/$(db)/documents/users/$(request.auth.uid)).data.availableBalance
-        && request.resource.data.method in ['esewa','khalti','bank']
+        && request.resource.data.method == 'esewa'
         && request.resource.data.holderName is string
         && request.resource.data.holderName.size() >= 1 && request.resource.data.holderName.size() <= 60
         && request.resource.data.accountId is string
