@@ -3,7 +3,7 @@ import {
   createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
   sendPasswordResetEmail, sendEmailVerification, updateProfile
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { doc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { doc, getDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const clean = (s, n) => String(s || "").replace(/[<>]/g, "").trim().slice(0, n);
 
@@ -11,29 +11,60 @@ const clean = (s, n) => String(s || "").replace(/[<>]/g, "").trim().slice(0, n);
 // uniqueness checks to a trusted backend function.
 const codeFromUid = (uid) => "NX" + uid.slice(0, 6).toUpperCase();
 
+// Step 1 (Register): only create the login + send the verification email.
+// The profile (users doc + referral code) is NOT created until the email is verified.
 export async function registerUser({ name, email, password, refCode }) {
   name = clean(name, 60);
   if (name.length < 2) throw new Error("Please enter your full name.");
   const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
   const u = cred.user;
   await updateProfile(u, { displayName: name });
-  const code = codeFromUid(u.uid);
-  // One batch: profile + referral-code lookup entry (rules check both together).
+  try { localStorage.setItem("nx_pending_" + u.uid, JSON.stringify({ refCode: clean(refCode, 20).toUpperCase() })); } catch (e) {}
+  await sendEmailVerification(u);
+  await signOut(auth);
+}
+
+// Step 2 (first login after verifying): create the profile now.
+async function createProfileIfMissing(u) {
+  const ref = doc(db, "users", u.uid);
+  if ((await getDoc(ref)).exists()) return;
+  let refCode = "";
+  try { refCode = (JSON.parse(localStorage.getItem("nx_pending_" + u.uid) || "{}").refCode) || ""; } catch (e) {}
+  const code = codeFromUid(u.uid), name = clean(u.displayName, 60) || "User";
   const b = writeBatch(db);
-  b.set(doc(db, "users", u.uid), {
-    uid: u.uid, email: u.email, displayName: name, phone: "",
+  b.set(ref, {
+    uid: u.uid, email: u.email, displayName: name.length < 2 ? name + " " + name : name, phone: "",
     referralCode: code,
-    referredByCode: clean(refCode, 20).toUpperCase() || null,
+    referredByCode: refCode || null,
     accountStatus: "active", membershipStatus: "none", blueTick: false,
     availableBalance: 0, pendingBalance: 0, totalEarned: 0,
     createdAt: serverTimestamp()
   });
   b.set(doc(db, "referralCodes", code), { uid: u.uid, createdAt: serverTimestamp() });
   await b.commit();
-  await sendEmailVerification(u);
-  return u;
+  try { localStorage.removeItem("nx_pending_" + u.uid); } catch (e) {}
 }
-export const loginUser = (email, password) => signInWithEmailAndPassword(auth, email.trim(), password);
+
+export async function loginUser(email, password) {
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  const u = cred.user;
+  await u.reload();
+  const snap = await getDoc(doc(db, "users", u.uid));
+  if (snap.exists() && snap.data().role === "admin") return cred; // admins skip the check
+  if (!u.emailVerified) {
+    await signOut(auth);
+    const err = new Error("Please verify your email first. Open the link we sent (check spam too), then login again.");
+    err.code = "app/email-not-verified"; throw err;
+  }
+  await u.getIdToken(true); // refresh token so the rules see email_verified = true
+  await createProfileIfMissing(u);
+  return cred;
+}
+export async function resendVerificationByLogin(email, password) {
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  if (!cred.user.emailVerified) await sendEmailVerification(cred.user);
+  await signOut(auth);
+}
 export const logoutUser = () => signOut(auth);
 export const resetPassword = (email) => sendPasswordResetEmail(auth, email.trim());
 export const resendVerification = () => sendEmailVerification(auth.currentUser);
