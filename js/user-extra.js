@@ -76,6 +76,11 @@ async function load() {
   const ss = await getDoc(doc(db, "platformSettings", "main"));
   if (ss.exists()) { const d = ss.data(); S = { ...S, ...d, prices: { ...S.prices, ...(d.prices || {}) } }; }
   const ia = $("invAmt"); if (ia) ia.textContent = S.referralCommission ?? 50;
+  document.querySelectorAll("[data-notice]").forEach((el) => {
+    const txt = clean(S.notices?.[el.dataset.notice], 200); el.textContent = ""; el.classList.toggle("hide", !txt); if (!txt) return;
+    const ic = mk("span", "📢", "nx-ic"), tr = mk("div", null, "nx-track"), tx = mk("span", txt, "nx-text");
+    tx.style.animationDuration = Math.max(10, Math.round(txt.length * 0.22)) + "s"; tr.append(tx); el.append(ic, tr);
+  });
   $("ann").textContent = S.announcement || ""; $("ann").classList.toggle("hide", !S.announcement);
   const Q = (c, f, v) => getDocs(query(collection(db, c), where(f, "==", v)));
   const [cs, subs, mems, ns, us] = await Promise.all([Q("campaigns", "status", "published"), Q("campaignSubmissions", "userId", uid), Q("memberships", "userId", uid),
@@ -122,3 +127,35 @@ $("wb").onclick = () => act(() => requestWithdrawal({ amount: $("wa").value, met
   "Withdrawal requested. Admin will review it.", "Could not request withdrawal. Check the amount and balance, and that you have no open request.", () => setTimeout(() => location.reload(), 1200));
 onAuthStateChanged(auth, async (u) => { if (!u) return; await ensureCode(u); load().catch((e) => say(e.message));
   if (u.emailVerified && !sessionStorage.cr) { sessionStorage.cr = 1; claimReferral(u); } });
+
+
+// ---------- Deals tab (cheap products with affiliate links; loaded only when opened, to save Firestore reads) ----------
+let DEALS = null, dealCat = "All";
+const money = (n) => "Rs. " + Number(n || 0).toLocaleString();
+function drawDeals() {
+  const box = $("deals"), q = ($("dealQ").value || "").toLowerCase().trim(); box.textContent = "";
+  const cats = ["All", ...new Set(DEALS.map((p) => p.category).filter(Boolean))], cb = $("dealCats"); cb.textContent = "";
+  cats.forEach((c) => { const b = mk("button", c, c === dealCat ? "on" : ""); b.onclick = () => { dealCat = c; drawDeals(); }; cb.append(b); });
+  const list = DEALS.filter((p) => (dealCat === "All" || p.category === dealCat) && (!q || p.title.toLowerCase().includes(q)));
+  if (!list.length) return box.append(mk("span", "No products found.", "mut"));
+  list.forEach((p) => {
+    const row = mk("div"); row.style.cssText = "display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)";
+    if (/^https:\/\//.test(p.imageUrl || "")) { const im = mk("img"); im.src = p.imageUrl; im.alt = ""; im.loading = "lazy"; im.referrerPolicy = "no-referrer"; im.style.cssText = "width:96px;height:96px;object-fit:cover;border-radius:14px;flex:none;background:#f1f1f4"; im.onerror = () => im.remove(); row.append(im); }
+    const t = mk("div"); t.style.cssText = "flex:1;min-width:0";
+    const name = mk("b", p.title); name.style.cssText = "display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.3";
+    t.append(name, mk("div", money(p.price) + (p.discountPct ? "  -" + p.discountPct + "%" : ""), "small"));
+    const meta = [p.rating ? "★ " + p.rating : "", p.sold ? p.sold + " sold" : ""].filter(Boolean).join(" | "); if (meta) t.append(mk("div", meta, "mut small"));
+    if (/^https:\/\//.test(p.link || "")) { const a = mk("a", "Buy on " + (p.store || "Daraz"), "pill"); a.href = p.link; a.target = "_blank"; a.rel = "noopener noreferrer sponsored"; a.style.cssText = "margin-top:8px;color:#fff"; t.append(a); }
+    row.append(t); box.append(row);
+  });
+}
+async function loadDeals() {
+  if (DEALS) return;
+  try {
+    const s = await getDocs(query(collection(db, "products"), where("status", "==", "published"), limit(60)));
+    DEALS = s.docs.map((d) => d.data()).sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+    if (!DEALS.length) { $("deals").textContent = ""; $("deals").append(mk("span", "No products yet.", "mut")); return; }
+    $("dealQ").oninput = drawDeals; drawDeals();
+  } catch (e) { DEALS = null; $("deals").textContent = "Could not load products."; }
+}
+document.querySelectorAll('[data-go="deals"]').forEach((b) => b.addEventListener("click", loadDeals));
