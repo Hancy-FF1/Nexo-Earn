@@ -18,7 +18,7 @@ async function act(fn, ok, hint, after) {
 
 async function submitVideo(c, cid, resubmit, rawUrl) {
   const uid = auth.currentUser.uid, url = clean(rawUrl, 300);
-  need(/^https:\/\/[^\s]+\.[^\s]+$/.test(url), "Enter a valid https video URL");
+  need(/^https:\/\/[^\s]+\.[^\s]+$/.test(url), "Enter a valid https link");
   need(auth.currentUser.emailVerified, "Verify your email first.");
   need(!S.maintenance, "Platform is under maintenance");
   need(!c.deadline || c.deadline.toMillis() > Date.now(), "Campaign has ended");
@@ -86,11 +86,14 @@ async function load() {
   cs.docs.forEach((d) => {
     const c = d.data(), m = mine[d.id], w = sep(mk("div"));
     w.append(mk("b", c.title + " · NPR " + c.reward), mk("p", c.description, "mut small"), mk("p", c.instructions, "small"),
-      mk("p", [c.aspectRatio, c.durationSec ? c.durationSec + "s" : "", c.hashtags, c.platforms, c.deadline ? "Deadline " + day(c.deadline) : ""].filter(Boolean).join(" · "), "mut small"));
+      mk("p", (c.type === "app" ? [c.deadline ? "Deadline " + day(c.deadline) : ""] : [c.aspectRatio, c.durationSec ? c.durationSec + "s" : "", c.hashtags, c.platforms, c.deadline ? "Deadline " + day(c.deadline) : ""]).filter(Boolean).join(" · "), "mut small"));
+    const link = (txt, href, cls) => { const a = mk("a", txt, cls); a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; return a; };
+    if (c.type === "app" && /^https:\/\//.test(c.appUrl || "")) { const a = link("⬇ Download the app", c.appUrl, "btn"); a.style.cssText = "display:block;text-align:center;margin:8px 0"; w.append(a); }
+    if (/^https:\/\//.test(c.promoVideoUrl || "")) { const v = link("▶ Watch the video", c.promoVideoUrl, "small"); v.style.cssText = "display:block;margin:6px 0"; w.append(v); }
     if (m && m.status !== "rejected") w.append(mk("p", "Your submission: " + m.status + (m.feedback ? " — " + m.feedback : ""), "small"));
     else {
       if (m) w.append(mk("p", "Rejected: " + m.feedback + ". You may resubmit.", "small"));
-      const i = mk("input"); i.placeholder = "Public video URL (https://…)"; const b = mk("button", "Submit video", "btn");
+      const i = mk("input"); const app = c.type === "app"; i.placeholder = app ? "Screenshot link showing the app installed (https://…)" : "Public video URL (https://…)"; const b = mk("button", app ? "Submit proof" : "Submit video", "btn");
       b.onclick = () => act(() => submitVideo(c, d.id, !!m, i.value), "Submitted for review.", "Could not submit. Check that your email is verified and the campaign is still open."); w.append(i, b);
     }
     cb.append(w);
