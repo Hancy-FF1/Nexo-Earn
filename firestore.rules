@@ -1,11 +1,26 @@
 rules_version = '2';
+// NEXO EARN — FREE (Spark plan) rules. No Cloud Functions: admin actions run in admin.html,
+// and these rules are the only security layer. Publish them in Firebase Console > Firestore > Rules.
 service cloud.firestore {
   match /databases/{db}/documents {
+
     function signedIn() { return request.auth != null; }
     function isAdmin() {
       return signedIn()
-        && get(/databases/$(db)/documents/users/$(request.auth.uid)).data.role == 'admin';
+        && exists(/databases/$(db)/documents/users/$(request.auth.uid))
+        && get(/databases/$(db)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin';
     }
+    // platformSettings/main value with a default when the doc or field does not exist yet
+    function setting(k, d) {
+      return exists(/databases/$(db)/documents/platformSettings/main)
+        ? get(/databases/$(db)/documents/platformSettings/main).data.get(k, d)
+        : d;
+    }
+    function camp(cid) { return get(/databases/$(db)/documents/campaigns/$(cid)).data; }
+    function validUrl(u) { return u is string && u.size() <= 300 && u.matches('^https://[^ ]+[.][^ ]+$'); }
+    function verified() { return signedIn() && request.auth.token.email_verified == true; }
+
+    // ---------- Users ----------
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
       allow create: if signedIn() && request.auth.uid == uid
@@ -22,27 +37,183 @@ service cloud.firestore {
         && request.resource.data.pendingBalance == 0
         && request.resource.data.totalEarned == 0
         && request.resource.data.createdAt == request.time;
+      // the user can only change name and phone
       allow update: if signedIn() && request.auth.uid == uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName','phone'])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2
         && request.resource.data.displayName.size() <= 60;
+      // admin can change money / badge fields, never "role"
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['availableBalance','totalEarned','campaignEarnings','referralEarnings','blueTick','membershipStatus','membershipExpiresAt','accountStatus']);
       allow delete: if false;
     }
-    match /walletTransactions/{id} { allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin()); allow write: if false; }
-    match /withdrawals/{id} { allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin()); allow write: if false; }
-    match /campaigns/{id} { allow read: if signedIn() && (resource.data.status == 'published' || isAdmin()); allow write: if false; }
-    match /campaignSubmissions/{id} { allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin()); allow write: if false; }
-    match /referrals/{id} { allow read: if signedIn() && (resource.data.referrerUid == request.auth.uid || isAdmin()); allow write: if false; }
-    match /memberships/{id} { allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin()); allow write: if false; }
-    match /platformSettings/{id} { allow read: if signedIn(); allow write: if false; }
-    match /adminLogs/{id} { allow read: if isAdmin(); allow write: if false; }
+
+    // ---------- Wallet ledger (only admin can write; entries can never be changed) ----------
+    match /walletTransactions/{id} {
+      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['userId','amount','type','description','referenceId','status','createdAt'])
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // ---------- Withdrawals ----------
+    // The user creates the request + a lock document in ONE batch. The lock allows only one open request per user.
+    // Balance is deducted by admin when the request is marked paid.
+    match /withdrawals/{id} {
+      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['userId','amount','method','holderName','accountId','status','createdAt'])
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.amount is int
+        && request.resource.data.amount >= setting('minWithdrawal', 1000)
+        && request.resource.data.amount <= setting('maxWithdrawal', 2000)
+        && request.resource.data.amount <= get(/databases/$(db)/documents/users/$(request.auth.uid)).data.availableBalance
+        && request.resource.data.method in ['esewa','khalti','bank']
+        && request.resource.data.holderName is string
+        && request.resource.data.holderName.size() >= 1 && request.resource.data.holderName.size() <= 60
+        && request.resource.data.accountId is string
+        && request.resource.data.accountId.size() >= 1 && request.resource.data.accountId.size() <= 60
+        && request.resource.data.createdAt == request.time
+        && !exists(/databases/$(db)/documents/withdrawalLocks/$(request.auth.uid))
+        && existsAfter(/databases/$(db)/documents/withdrawalLocks/$(request.auth.uid))
+        && getAfter(/databases/$(db)/documents/withdrawalLocks/$(request.auth.uid)).data.withdrawalId == id;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reason','reviewedBy','reviewedAt','paymentRef','paidAt']);
+      allow delete: if false;
+    }
+    match /withdrawalLocks/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['withdrawalId','createdAt'])
+        && request.resource.data.withdrawalId is string
+        && request.resource.data.createdAt == request.time
+        && existsAfter(/databases/$(db)/documents/withdrawals/$(request.resource.data.withdrawalId));
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Campaigns ----------
+    match /campaigns/{id} {
+      allow read: if signedIn() && (resource.data.status == 'published' || isAdmin());
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
+    // Document id = campaignId_uid, so one submission per user per campaign.
+    match /campaignSubmissions/{id} {
+      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if verified()
+        && request.resource.data.keys().hasOnly(['campaignId','campaignTitle','userId','videoUrl','reward','status','feedback','createdAt'])
+        && request.resource.data.userId == request.auth.uid
+        && id == request.resource.data.campaignId + '_' + request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.feedback == ''
+        && validUrl(request.resource.data.videoUrl)
+        && request.resource.data.createdAt == request.time
+        && camp(request.resource.data.campaignId).status == 'published'
+        && request.resource.data.reward == camp(request.resource.data.campaignId).reward
+        && request.resource.data.campaignTitle == camp(request.resource.data.campaignId).title
+        && (camp(request.resource.data.campaignId).get('deadline', null) == null
+            || camp(request.resource.data.campaignId).get('deadline', null) > request.time);
+      // re-submit only after admin rejected it
+      allow update: if verified()
+        && resource.data.userId == request.auth.uid
+        && resource.data.status == 'rejected'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['videoUrl','status','feedback','createdAt'])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.feedback == ''
+        && validUrl(request.resource.data.videoUrl)
+        && request.resource.data.createdAt == request.time
+        && camp(resource.data.campaignId).status == 'published';
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','feedback','reviewedBy','reviewedAt']);
+      allow delete: if false;
+    }
+
+    // ---------- Referrals ----------
+    // referralCodes/{code} -> { uid }. Anyone signed in can look up ONE code, nobody can list them.
+    match /referralCodes/{code} {
+      allow get: if signedIn();
+      allow list: if isAdmin();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid','createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && getAfter(/databases/$(db)/documents/users/$(request.auth.uid)).data.referralCode == code;
+      allow update, delete: if false;
+    }
+    // Document id = the referred user's uid, so one referral per new user. Needs a verified email.
+    match /referrals/{id} {
+      allow read: if signedIn() && (resource.data.referrerUid == request.auth.uid || isAdmin());
+      allow create: if verified()
+        && id == request.auth.uid
+        && request.resource.data.keys().hasOnly(['referrerUid','referredUid','referredEmail','code','status','createdAt'])
+        && request.resource.data.referredUid == request.auth.uid
+        && request.resource.data.referredEmail == request.auth.token.email
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.code == get(/databases/$(db)/documents/users/$(request.auth.uid)).data.get('referredByCode', null)
+        && request.resource.data.referrerUid == get(/databases/$(db)/documents/referralCodes/$(request.resource.data.code)).data.uid
+        && request.resource.data.referrerUid != request.auth.uid;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reason','reviewedBy','reviewedAt']);
+      allow delete: if false;
+    }
+
+    // ---------- Blue Tick memberships ----------
+    match /memberships/{id} {
+      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['userId','plan','paymentRef','status','paymentVerified','createdAt'])
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.plan in ['monthly','quarterly','yearly']
+        && request.resource.data.paymentRef is string
+        && request.resource.data.paymentRef.size() >= 4 && request.resource.data.paymentRef.size() <= 80
+        && request.resource.data.status == 'pending'
+        && request.resource.data.paymentVerified == false
+        && request.resource.data.createdAt == request.time
+        && !exists(/databases/$(db)/documents/membershipLocks/$(request.auth.uid))
+        && existsAfter(/databases/$(db)/documents/membershipLocks/$(request.auth.uid))
+        && getAfter(/databases/$(db)/documents/membershipLocks/$(request.auth.uid)).data.membershipId == id;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','paymentVerified','verifiedBy','expiresAt','reviewedAt','reason','price']);
+      allow delete: if false;
+    }
+    match /membershipLocks/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['membershipId','createdAt'])
+        && request.resource.data.membershipId is string
+        && request.resource.data.createdAt == request.time
+        && existsAfter(/databases/$(db)/documents/memberships/$(request.resource.data.membershipId));
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Settings, logs, notifications ----------
+    match /platformSettings/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+    match /adminLogs/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.adminUid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
     match /notifications/{id} {
       allow read: if signedIn() && (resource.data.userId == request.auth.uid || resource.data.userId == 'all' || isAdmin());
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['userId','title','body','read','createdAt'])
+        && request.resource.data.createdAt == request.time;
       allow update: if signedIn() && resource.data.userId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
-      allow create, delete: if false;
+      allow delete: if false;
     }
+
     match /{document=**} { allow read, write: if false; }
   }
 }

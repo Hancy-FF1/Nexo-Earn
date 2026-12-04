@@ -1,0 +1,26 @@
+NEXO EARN — FREE VERSION (Spark plan, Cloud Functions chahidaina, card chahidaina)
+
+Kasto badlieko:
+- Admin ko sabai kaam (approve/reject/paid/settings/Blue Tick) admin.html bata seedhai Firestore ma hunchha.
+- Suraksha firestore.rules le dinchha. Balance/wallet/paid kei pani user le lekhna sakdaina.
+- Withdrawal: user le request halchha. Balance admin le "Mark paid" garda matra ghatchha.
+- Blue Tick expiry: app le date herchha. Admin > Memberships ma "Expire overdue Blue Ticks" button chha.
+- Referral link ma /Nexo-Earn/ folder chhutieko thiyo, thik gariyo.
+
+Install (phone bata):
+1. GitHub repo ma yi files SAME PATH ma replace garnus (Add file > Upload files):
+   admin.html, dashboard.html, js/firebase.js, js/auth.js, js/user-extra.js
+2. Firebase Console > Firestore Database > Rules. Purano sabai hataera firestore.rules ko content paste garnus, ani Publish thichnus.
+3. Admin account bata admin.html kholnus > Settings > "Save settings" ek patak thichnus (min withdrawal 1000 save huncha).
+4. Sign out gari feri sign in garnus.
+
+Nayan garnu parne (optional):
+- esewa-qr.png file repo ko root ma upload garnus, natra Blue Tick page ma QR dekhaudaina.
+- functions/ folder ra DEPLOY.md aba kaam lagdaina.
+
+Test checklist:
+- Naya user register garda Firestore ma referralCodes ma uska code banchha.
+- Campaign publish > user video submit > admin approve: wallet ma reward ek patak matra. Feri approve thichda "Already approved".
+- Blue Tick request > pending huda dosro request block > admin activate > user ma tick.
+- Withdrawal: 1000 bhanda kam ra 2000 bhanda badhi reject. Ek open request huda dosro reject. Paid garepachhi balance ghatchha.
+- Rules ko test emulator ma garna paayeko chhaina, tesaile mathi ko list ek patak chalaera herne.

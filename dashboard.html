@@ -135,12 +135,17 @@ onAuthStateChanged(auth, async (u) => {
     D = s.data(); if (st.exists()) S = { ...S, ...st.data() };
     const by = (a, b) => sec(b.createdAt) - sec(a.createdAt);
     TX = tx.docs.map((d) => ({ id: d.id, ...d.data() })).sort(by); WD = wd.docs.map((d) => ({ id: d.id, ...d.data() })).sort(by);
+    // Free mode: the balance is only deducted when admin pays, so an open request is shown as "locked" here.
+    const open = WD.find((w) => ["pending", "processing"].includes(w.status));
+    D.openWithdrawal = !!open; D.pendingBalance = open ? open.amount : 0; D.availableBalance = Math.max(0, (D.availableBalance || 0) - D.pendingBalance);
+    // No scheduler: an expired Blue Tick is treated as expired as soon as the date passes.
+    if (D.membershipExpiresAt && sec(D.membershipExpiresAt) * 1000 <= Date.now()) { D.blueTick = false; D.membershipStatus = "expired"; }
     $("nm").textContent = D.displayName; $("av").textContent = D.displayName[0].toUpperCase(); $("handle").textContent = D.email;
     $("em").value = D.email; $("dn").value = D.displayName; $("ph").value = D.phone || ""; $("rc").value = D.referralCode;
     $("bal").textContent = fmt(D.availableBalance); $("pen").textContent = fmt(D.pendingBalance); $("tot").textContent = fmt(D.totalEarned);
     const on = D.blueTick && D.membershipStatus === "active"; $("tick").classList.toggle("hide", !D.blueTick);
     $("mem").textContent = on ? "Active" : "Not active — get your badge";
-    if (on) { $("refLock").classList.add("hide"); $("refOn").classList.remove("hide"); $("rl").value = location.origin + "/login.html?ref=" + D.referralCode; }
+    if (on) { $("refLock").classList.add("hide"); $("refOn").classList.remove("hide"); $("rl").value = new URL("login.html?ref=" + D.referralCode, location.href).href; }
     renderBal(); renderEarn(); renderHist(); renderTx();
   } catch (e) { say(friendlyError(e)); }
 });

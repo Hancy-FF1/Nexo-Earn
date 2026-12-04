@@ -41,10 +41,10 @@
   <section id="s_logs" class="hide"><div class="card" id="loglist"></div></section>
 </div>
 <script type="module">
-import { auth, db, call } from "./js/firebase.js";
+import { auth, db } from "./js/firebase.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import * as F from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-const { collection, query, where, orderBy, limit, getDocs, getDoc, doc, getCountFromServer, getAggregateFromServer, sum, count } = F;
+const { collection, query, where, orderBy, limit, getDocs, getDoc, doc, writeBatch, runTransaction, serverTimestamp, increment, Timestamp, setDoc } = F;
 const $ = (id) => document.getElementById(id);
 const mk = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; };
 const say = (t, ok) => { $("msg").textContent = t; $("msg").className = "msg " + (ok ? "ok" : "err"); scrollTo(0, 0); };
@@ -54,8 +54,176 @@ let idle; const rearm = () => { clearTimeout(idle); idle = setTimeout(kick, 30 *
 const ts = (t) => (t?.seconds ? new Date(t.seconds * 1000).toLocaleString() : "");
 const sorted = (s) => s.docs.sort((a, b) => (b.data().createdAt?.seconds || 0) - (a.data().createdAt?.seconds || 0));
 
+// ================= FREE MODE: no Cloud Functions =================
+// Every admin action below runs in this page, as ONE atomic batch/transaction, and is enforced by firestore.rules (admin role only).
+// Ledger entries use fixed IDs and are create-only, so a reward can never be credited twice.
+const TS = serverTimestamp, INC = increment;
+const clean = (v, n) => String(v ?? "").replace(/[<>]/g, "").trim().slice(0, n);
+const num = (v) => (v === "" || v == null ? NaN : Number(v));
+const need = (c, m = "Invalid request") => { if (!c) throw new Error(m); };
+const errMsg = (e) => (e?.code === "permission-denied" ? "Permission denied: rules not published yet, already processed, or this is not an admin account." : e?.message || "Something went wrong.");
+const DEFS = { referralCommission: 50, minWithdrawal: 1000, maxWithdrawal: 2000, prices: { monthly: 299, quarterly: 499, yearly: 999 } };
+const MONTHS = { monthly: 1, quarterly: 3, yearly: 12 };
+let PR = DEFS.prices;
+async function getSettings(t) {
+  const r = doc(db, "platformSettings", "main"), s = t ? await t.get(r) : await getDoc(r), d = s.exists() ? s.data() : {};
+  return { ...DEFS, ...d, prices: { ...DEFS.prices, ...(d.prices || {}) } };
+}
+const aid = () => auth.currentUser.uid;
+const notify = (t, uid, title, body) => t.set(doc(collection(db, "notifications")), { userId: uid, title, body, read: false, createdAt: TS() });
+const logA = (t, action, ref) => t.set(doc(collection(db, "adminLogs")), { adminUid: aid(), action, ref, createdAt: TS() });
+const norm = (e) => { let [l, d] = String(e).toLowerCase().split("@"); l = l.split("+")[0]; if (d === "gmail.com") l = l.replace(/\./g, ""); return l + "@" + d; };
+function credit(t, uid, amount, type, desc, refId, field) {
+  t.set(doc(db, "walletTransactions", `${type}_${refId}`), { userId: uid, amount, type, description: desc, referenceId: refId, status: "completed", createdAt: TS() });
+  t.update(doc(db, "users", uid), { availableBalance: INC(amount), totalEarned: INC(amount), [field]: INC(amount) });
+}
+
+async function reviewSubmission(p) {
+  const id = clean(p.id, 140), d = p.decision, reason = clean(p.reason, 300);
+  need(["review", "approve", "reject"].includes(d), "Invalid decision"); need(d !== "reject" || reason, "Rejection reason required");
+  await runTransaction(db, async (t) => {
+    const sref = doc(db, "campaignSubmissions", id), s = await t.get(sref); need(s.exists(), "Submission not found");
+    const sd = s.data(); need(sd.status !== "approved", "Already approved");
+    const cref = doc(db, "campaigns", sd.campaignId), c = await t.get(cref); need(c.exists(), "Campaign not found");
+    if (d === "approve") {
+      const cd = c.data();
+      need((cd.spent || 0) + sd.reward <= cd.budget, "Campaign budget exhausted");
+      need(!cd.maxParticipants || (cd.participants || 0) < cd.maxParticipants, "Campaign is full (max participants reached)");
+      credit(t, sd.userId, sd.reward, "campaign", "Reward: " + sd.campaignTitle, id, "campaignEarnings");
+      t.update(cref, { spent: INC(sd.reward), participants: INC(1) });
+    }
+    t.update(sref, { status: d === "approve" ? "approved" : d === "reject" ? "rejected" : "under_review", feedback: reason, reviewedBy: aid(), reviewedAt: TS() });
+    if (d !== "review") notify(t, sd.userId, d === "approve" ? "Submission approved" : "Submission rejected", d === "approve" ? "NPR " + sd.reward + " added to your wallet." : reason);
+    logA(t, "submission_" + d, id);
+  });
+}
+
+async function reviewReferral(p) {
+  const id = clean(p.id, 60), d = p.decision, reason = clean(p.reason, 300);
+  need(["approve", "reject"].includes(d), "Invalid decision"); need(d !== "reject" || reason, "Rejection reason required");
+  await runTransaction(db, async (t) => {
+    const rref = doc(db, "referrals", id), s = await t.get(rref); need(s.exists(), "Referral not found");
+    const rd = s.data(); need(rd.status === "pending", "Already reviewed");
+    const ru = await t.get(doc(db, "users", rd.referrerUid));
+    let S, red;
+    if (d === "approve") { S = await getSettings(t); red = await t.get(doc(db, "users", rd.referredUid)); }
+    if (d === "approve") {
+      need(ru.exists() && red.exists(), "User not found");
+      need(Date.now() - rd.createdAt.toMillis() >= 864e5, "Referral must be at least 24 hours old");
+      need(norm(ru.data().email) !== norm(red.data().email), "Same email on both accounts (fraud). Reject instead.");
+      const u = ru.data(); need(u.blueTick && u.membershipExpiresAt && u.membershipExpiresAt.toMillis() > Date.now(), "Referrer has no active Blue Tick");
+      credit(t, rd.referrerUid, S.referralCommission, "referral", "Referral commission", id, "referralEarnings");
+    }
+    t.update(rref, { status: d === "approve" ? "approved" : "rejected", reason, reviewedBy: aid(), reviewedAt: TS() });
+    notify(t, rd.referrerUid, d === "approve" ? "Referral approved" : "Referral rejected", d === "approve" ? "Commission added to your wallet." : reason);
+    logA(t, "referral_" + d, id);
+  });
+}
+
+async function reviewMembership(p) {
+  const id = clean(p.id, 60), d = p.decision, reason = clean(p.reason, 300);
+  need(["approve", "reject", "suspend"].includes(d), "Invalid decision");
+  await runTransaction(db, async (t) => {
+    const mref = doc(db, "memberships", id), m = await t.get(mref); need(m.exists(), "Not found");
+    const md = m.data(), uref = doc(db, "users", md.userId), u = await t.get(uref), S = await getSettings(t), lock = doc(db, "membershipLocks", md.userId);
+    if (d === "approve") {
+      need(md.status === "pending", "Only pending requests can be activated");
+      const cur = u.data().membershipExpiresAt?.toMillis() || 0, start = new Date(Math.max(Date.now(), cur));
+      const exp = new Date(start); exp.setMonth(exp.getMonth() + MONTHS[md.plan]); // renewal extends the current expiry
+      const ts = Timestamp.fromDate(exp);
+      t.update(mref, { status: "active", paymentVerified: true, verifiedBy: aid(), expiresAt: ts, reviewedAt: TS(), price: S.prices[md.plan] });
+      t.update(uref, { blueTick: true, membershipStatus: "active", membershipExpiresAt: ts });
+      t.delete(lock);
+      notify(t, md.userId, "Blue Tick activated", "Your membership is active until " + exp.toDateString());
+    } else if (d === "reject") {
+      need(md.status === "pending", "Only pending requests can be rejected"); need(reason, "Reason required");
+      t.update(mref, { status: "rejected", reason, reviewedAt: TS() }); t.delete(lock); notify(t, md.userId, "Membership rejected", reason);
+    } else {
+      need(md.status === "active", "Only active memberships can be suspended");
+      t.update(mref, { status: "suspended", reason, reviewedAt: TS() });
+      t.update(uref, { blueTick: false, membershipStatus: "suspended" }); notify(t, md.userId, "Membership suspended", reason || "Contact support.");
+    }
+    logA(t, "membership_" + d, id);
+  });
+}
+
+// Replaces the daily scheduled job: tap the button in the Memberships tab now and then.
+async function expireOverdue() {
+  const s = await getDocs(query(collection(db, "users"), where("membershipExpiresAt", "<=", Timestamp.now()), limit(200)));
+  const due = s.docs.filter((x) => x.data().blueTick === true);
+  for (let i = 0; i < due.length; i += 5) {
+    const b = writeBatch(db);
+    due.slice(i, i + 5).forEach((x) => {
+      b.update(x.ref, { blueTick: false, membershipStatus: "expired" });
+      b.set(doc(collection(db, "notifications")), { userId: x.id, title: "Membership expired", body: "Renew Blue Tick to use the referral program.", read: false, createdAt: TS() });
+    });
+    await b.commit();
+  }
+  return due.length;
+}
+
+// Withdrawal: the balance is deducted only when admin marks it PAID (user cannot touch balances).
+async function reviewWithdrawal(p) {
+  const id = clean(p.id, 60), act = p.action, reason = clean(p.reason, 300), pref = clean(p.paymentRef, 100);
+  need(["processing", "paid", "rejected"].includes(act), "Invalid action");
+  need(act !== "rejected" || reason, "Rejection reason required"); need(act !== "paid" || pref, "Payment reference required before marking paid");
+  await runTransaction(db, async (t) => {
+    const wref = doc(db, "withdrawals", id), w = await t.get(wref); need(w.exists(), "Not found");
+    const wd = w.data(); need(["pending", "processing"].includes(wd.status), "Request is already closed");
+    need(!(act === "processing" && wd.status === "processing"), "Already processing");
+    const uref = doc(db, "users", wd.userId), lock = doc(db, "withdrawalLocks", wd.userId);
+    const u = act === "paid" ? await t.get(uref) : null;
+    if (act === "paid") need(u.exists() && u.data().availableBalance >= wd.amount, "User balance is lower than the request");
+    if (act === "processing") t.update(wref, { status: "processing", reviewedBy: aid(), reviewedAt: TS() });
+    if (act === "rejected") { t.update(wref, { status: "rejected", reason, reviewedBy: aid(), reviewedAt: TS() }); t.delete(lock); notify(t, wd.userId, "Withdrawal rejected", reason); }
+    if (act === "paid") {
+      t.set(doc(db, "walletTransactions", "withdrawal_" + id), { userId: wd.userId, amount: -wd.amount, type: "withdrawal", description: `Paid NPR ${wd.amount} via ${wd.method}, ref ${pref}`, referenceId: id, status: "completed", createdAt: TS() });
+      t.update(uref, { availableBalance: INC(-wd.amount) });
+      t.update(wref, { status: "paid", paymentRef: pref, reviewedBy: aid(), paidAt: TS() }); t.delete(lock); notify(t, wd.userId, "Withdrawal paid", "NPR " + wd.amount + " sent. Ref: " + pref);
+    }
+    logA(t, "withdrawal_" + act, id);
+  });
+}
+const FN = { reviewSubmission, reviewReferral, reviewMembership, reviewWithdrawal };
+
+async function saveCampaign(d) {
+  const f = { title: clean(d.title, 100), description: clean(d.description, 1000), instructions: clean(d.instructions, 2000),
+    reward: num(d.reward), budget: num(d.budget), maxParticipants: num(d.maxParticipants || 0), durationSec: num(d.durationSec || 0),
+    aspectRatio: clean(d.aspectRatio, 5), hashtags: clean(d.hashtags, 200), platforms: clean(d.platforms, 200),
+    thumbnailUrl: clean(d.thumbnailUrl, 300), exampleLinks: clean(d.exampleLinks, 500), status: clean(d.status, 12) };
+  need(f.title.length >= 3 && f.description && f.instructions, "Title, description and instructions are required");
+  need(Number.isInteger(f.reward) && f.reward > 0, "Reward must be a positive whole number");
+  need(Number.isInteger(f.budget) && f.budget >= f.reward, "Budget must be at least the reward");
+  need(Number.isInteger(f.maxParticipants) && f.maxParticipants >= 0, "Invalid max participants");
+  need(Number.isInteger(f.durationSec) && f.durationSec >= 0, "Invalid duration");
+  need(["9:16", "16:9", "1:1"].includes(f.aspectRatio), "Invalid aspect ratio");
+  need(["draft", "published", "archived"].includes(f.status), "Invalid status");
+  need(!f.thumbnailUrl || f.thumbnailUrl.startsWith("https://"), "Thumbnail must be an https URL");
+  const dl = d.deadline ? new Date(d.deadline) : null; need(!dl || !isNaN(dl), "Invalid deadline");
+  f.deadline = dl ? Timestamp.fromDate(dl) : null;
+  const ref = d.id ? doc(db, "campaigns", clean(d.id, 60)) : doc(collection(db, "campaigns"));
+  await runTransaction(db, async (t) => {
+    const s = await t.get(ref), was = s.exists() ? s.data().status : null;
+    if (s.exists()) t.update(ref, { ...f, updatedAt: TS() });
+    else t.set(ref, { ...f, participants: 0, spent: 0, createdAt: TS() });
+    if (f.status === "published" && was !== "published") notify(t, "all", "New campaign", f.title + " — reward NPR " + f.reward);
+    logA(t, s.exists() ? "campaign_update" : "campaign_create", ref.id);
+  });
+}
+
+async function saveSettings(d) {
+  const s = { referralCommission: num(d.referralCommission), minWithdrawal: num(d.minWithdrawal), maxWithdrawal: num(d.maxWithdrawal),
+    prices: { monthly: num(d.prices?.monthly), quarterly: num(d.prices?.quarterly), yearly: num(d.prices?.yearly) },
+    maintenance: d.maintenance === true, announcement: clean(d.announcement, 300) };
+  for (const v of [s.referralCommission, s.minWithdrawal, s.maxWithdrawal, ...Object.values(s.prices)]) need(Number.isInteger(v) && v >= 1 && v <= 100000, "Amounts must be whole numbers from 1 to 100000");
+  need(s.maxWithdrawal >= s.minWithdrawal, "Max withdrawal must be at least the minimum");
+  const b = writeBatch(db); b.set(doc(db, "platformSettings", "main"), { ...s, updatedAt: TS() }, { merge: true });
+  b.set(doc(collection(db, "adminLogs")), { adminUid: aid(), action: "settings_update", ref: "main", createdAt: TS() }); await b.commit();
+  PR = s.prices;
+}
+
 const TABS = ["overview", "users", "campaigns", "submissions", "referrals", "memberships", "withdrawals", "settings", "logs"];
-function tab(n) { TABS.forEach((t) => { $("s_" + t).classList.toggle("hide", t !== n); $("b_" + t).className = t === n ? "on" : ""; }); (LOAD[n] || (() => {}))(); }
+function tab(n) { $("msg").textContent = ""; $("msg").className = "msg"; TABS.forEach((t) => { $("s_" + t).classList.toggle("hide", t !== n); $("b_" + t).className = t === n ? "on" : ""; }); (LOAD[n] || (() => {}))(); }
 TABS.forEach((t) => { const b = mk("button", t[0].toUpperCase() + t.slice(1)); b.id = "b_" + t; b.onclick = () => tab(t); $("tabs").append(b); });
 
 // Review queues. Every action calls a backend function that re-checks the admin claim.
@@ -64,10 +232,10 @@ const QS = {
     line: (x) => `${x.campaignTitle} · NPR ${x.reward}\n${x.videoUrl}\nuser ${x.userId} · ${x.status} ${x.feedback || ""}`,
     acts: [["Under review", "review"], ["Approve", "approve"], ["Reject", "reject", 1]] },
   referrals: { c: "referrals", st: ["pending", "approved", "rejected"], fn: "reviewReferral", key: "decision",
-    line: (x) => `${x.referredEmail} (code ${x.code}) · referrer ${x.referrerUid}\n${x.status} · ${ts(x.createdAt)} · flags: ${(x.flags || []).join(",") || "none"} ${x.reason || ""}`,
+    line: (x) => `${x.referredEmail} (code ${x.code}) · referrer ${x.referrerUid}\n${x.status} · ${ts(x.createdAt)} ${x.reason || ""}`,
     acts: [["Approve", "approve"], ["Reject", "reject", 1]] },
   memberships: { c: "memberships", st: ["pending", "active", "rejected", "suspended"], fn: "reviewMembership", key: "decision",
-    line: (x) => `${x.plan} · NPR ${x.price} · payment ref: ${x.paymentRef}\nuser ${x.userId} · ${x.status} · expires ${ts(x.expiresAt) || "-"}`,
+    line: (x) => `${x.plan} · NPR ${x.price ?? PR[x.plan]} · payment ref: ${x.paymentRef}\nuser ${x.userId} · ${x.status} · expires ${ts(x.expiresAt) || "-"}`,
     acts: [["Verify payment & activate", "approve"], ["Reject", "reject", 1], ["Suspend", "suspend", 1]] },
   withdrawals: { c: "withdrawals", st: ["pending", "processing", "paid", "rejected"], fn: "reviewWithdrawal", key: "action",
     line: (x) => `NPR ${x.amount} · ${x.method} · ${x.holderName} · ${x.accountId}\nuser ${x.userId} · ${x.status} ${x.paymentRef ? "· ref " + x.paymentRef : ""} ${x.reason || ""}`,
@@ -87,12 +255,16 @@ Object.entries(QS).forEach(([name, q]) => {
         b.onclick = async () => { const p = { id: d.id, [q.key]: v };
           if (why) { p.reason = prompt("Reason:") || ""; if (!p.reason) return; }
           if (ref) { p.paymentRef = prompt("Payment reference (only after payment is really sent):") || ""; if (!p.paymentRef) return; }
-          try { await call(q.fn, p); say("Done.", true); LOAD[name](); } catch (e) { say(e.message); } };
+          try { await FN[q.fn](p); say("Done.", true); LOAD[name](); } catch (e) { say(errMsg(e)); } };
         r.append(b); });
       list.append(r); });
   };
   sel.onchange = LOAD[name];
 });
+
+{ const b = mk("button", "Expire overdue Blue Ticks", "btn ghost"); b.style.marginBottom = "10px";
+  b.onclick = async () => { try { const n = await expireOverdue(); say(n + " Blue Tick(s) expired.", true); LOAD.memberships(); } catch (e) { say(errMsg(e)); } };
+  $("s_memberships").prepend(b); }
 
 LOAD.overview = async () => {
   try {
@@ -120,7 +292,7 @@ LOAD.overview = async () => {
 let users = [];
 function drawUsers() { const f = $("q").value.toLowerCase(), b = $("ulist"); b.textContent = "";
   users.filter((u) => (u.email + " " + u.displayName).toLowerCase().includes(f)).forEach((u) =>
-    b.append(mk("div", `${u.blueTick ? "✔ " : ""}${u.displayName} · ${u.email} · ${u.referralCode} · available NPR ${u.availableBalance} · locked NPR ${u.pendingBalance} · earned NPR ${u.totalEarned}`, "row"))); }
+    b.append(mk("div", `${u.blueTick ? "✔ " : ""}${u.displayName} · ${u.email} · ${u.referralCode} · available NPR ${u.availableBalance} · earned NPR ${u.totalEarned}`, "row"))); }
 LOAD.users = async () => { users = (await getDocs(query(collection(db, "users"), orderBy("createdAt", "desc"), limit(100)))).docs.map((d) => d.data()); drawUsers(); };
 $("q").oninput = drawUsers;
 
@@ -130,19 +302,19 @@ function fillForm(id, c) { $("cf_id").value = id || ""; $("cfT").textContent = i
   $("cf_deadline").value = c?.deadline ? new Date(c.deadline.seconds * 1000 - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : ""; }
 $("cfNew").onclick = () => fillForm();
 $("cfSave").onclick = async () => { const p = { id: $("cf_id").value, deadline: $("cf_deadline").value ? new Date($("cf_deadline").value).toISOString() : "" };
-  CF.forEach((k) => (p[k] = $("cf_" + k).value)); try { await call("adminSaveCampaign", p); say("Campaign saved.", true); fillForm(); LOAD.campaigns(); } catch (e) { say(e.message); } };
+  CF.forEach((k) => (p[k] = $("cf_" + k).value)); try { await saveCampaign(p); say("Campaign saved.", true); fillForm(); LOAD.campaigns(); } catch (e) { say(errMsg(e)); } };
 LOAD.campaigns = async () => { const s = await getDocs(query(collection(db, "campaigns"), limit(100))), b = $("clist"); b.textContent = "";
   sorted(s).forEach((d) => { const c = d.data(), r = mk("div", `${c.title} · NPR ${c.reward} · ${c.status} · ${c.participants || 0} joined · spent ${c.spent || 0}/${c.budget}`, "row"); r.onclick = () => { fillForm(d.id, c); scrollTo(0, 0); }; b.append(r); }); };
 
 LOAD.settings = async () => { const s = await getDoc(doc(db, "platformSettings", "main")), d = { referralCommission: 50, minWithdrawal: 1000, maxWithdrawal: 2000, prices: { monthly: 299, quarterly: 499, yearly: 999 }, ...(s.exists() ? s.data() : {}) };
   $("st_ref").value = d.referralCommission; $("st_min").value = d.minWithdrawal; $("st_max").value = d.maxWithdrawal; $("st_p1").value = d.prices.monthly; $("st_p2").value = d.prices.quarterly; $("st_p3").value = d.prices.yearly;
   $("st_ann").value = d.announcement || ""; $("st_m").checked = !!d.maintenance; };
-$("stSave").onclick = async () => { try { await call("adminSaveSettings", { referralCommission: $("st_ref").value, minWithdrawal: $("st_min").value, maxWithdrawal: $("st_max").value,
-  prices: { monthly: $("st_p1").value, quarterly: $("st_p2").value, yearly: $("st_p3").value }, announcement: $("st_ann").value, maintenance: $("st_m").checked }); say("Settings saved.", true); } catch (e) { say(e.message); } };
+$("stSave").onclick = async () => { try { await saveSettings({ referralCommission: $("st_ref").value, minWithdrawal: $("st_min").value, maxWithdrawal: $("st_max").value,
+  prices: { monthly: $("st_p1").value, quarterly: $("st_p2").value, yearly: $("st_p3").value }, announcement: $("st_ann").value, maintenance: $("st_m").checked }); say("Settings saved.", true); } catch (e) { say(errMsg(e)); } };
 LOAD.logs = async () => { const s = await getDocs(query(collection(db, "adminLogs"), orderBy("createdAt", "desc"), limit(50))), b = $("loglist"); b.textContent = "";
   s.docs.forEach((d) => { const x = d.data(); b.append(mk("div", `${ts(x.createdAt)} · ${x.action} · ${x.ref} · admin ${x.adminUid}`, "row")); }); };
 
 onAuthStateChanged(auth, async (u) => { if (!u) return (location.href = "admin-login.html");
-  let ok = false; try { const profile = await getDoc(doc(db, "users", u.uid)); ok = profile.exists() && profile.data().role === "admin"; } catch (e) {} if (!ok) return kick(); $("app").classList.remove("hide"); fillForm(); tab("overview"); });
+  let ok = false; try { const profile = await getDoc(doc(db, "users", u.uid)); ok = profile.exists() && profile.data().role === "admin"; } catch (e) {} if (!ok) return kick(); $("app").classList.remove("hide"); getSettings().then((x) => (PR = x.prices)).catch(() => {}); fillForm(); tab("overview"); });
 $("out").onclick = kick;
 </script></body></html>
