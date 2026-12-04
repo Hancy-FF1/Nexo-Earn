@@ -15,11 +15,12 @@
       <div id="refBox" class="hide"><label>Referral code (optional)</label><input id="ref"></div>
       <button class="btn" style="width:100%" id="go">Login</button>
     </form>
+    <p class="small hide" id="rsBox" style="margin-top:12px"><a href="#" id="resend">Resend verification email</a></p>
     <p class="small" style="margin-top:12px"><a href="#" id="forgot">Forgot password?</a></p>
   </div>
 </div>
 <script type="module">
-import { registerUser, loginUser, resetPassword, friendlyError } from "./js/auth.js";
+import { registerUser, loginUser, resetPassword, resendVerificationByLogin, friendlyError } from "./js/auth.js";
 import { auth, db } from "./js/firebase.js";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -40,14 +41,25 @@ $("tLogin").onclick = () => setMode("login"); $("tReg").onclick = () => setMode(
 $("f").onsubmit = async (e) => {
   e.preventDefault(); if (busy) return; busy = true; $("go").disabled = true;
   try {
-    if (mode === "register") await registerUser({ name: $("name").value, email: $("email").value, password: $("pw").value, refCode: $("ref").value });
-    else await loginUser($("email").value, $("pw").value);
+    $("rsBox").classList.add("hide");
+    if (mode === "register") {
+      await registerUser({ name: $("name").value, email: $("email").value, password: $("pw").value, refCode: $("ref").value });
+      say("Verification link sent to your email. Verify it first, then login. Your account is created after verification.", true);
+      setMode("login"); $("rsBox").classList.remove("hide"); busy = false; $("go").disabled = false; return;
+    }
+    await loginUser($("email").value, $("pw").value);
     const current = auth.currentUser;
     const profile = await getDoc(doc(db, "users", current.uid));
     const role = profile.exists() ? profile.data().role : "user";
     location.href = role === "admin" ? "admin.html" : "dashboard.html";
-  } catch (err) { say(friendlyError(err)); }
+  } catch (err) { say(friendlyError(err)); if (err.code === "app/email-not-verified") $("rsBox").classList.remove("hide"); }
   busy = false; $("go").disabled = false;
+};
+$("resend").onclick = async (e) => {
+  e.preventDefault();
+  if (!$("email").value || !$("pw").value) return say("Enter your email and password, then tap resend.");
+  try { await resendVerificationByLogin($("email").value, $("pw").value); say("Verification email sent again. Check inbox and spam.", true); }
+  catch (err) { say(friendlyError(err)); }
 };
 $("forgot").onclick = async (e) => {
   e.preventDefault();

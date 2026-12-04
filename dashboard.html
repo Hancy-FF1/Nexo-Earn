@@ -100,7 +100,7 @@ function renderBal() {
 }
 function renderEarn() {
   const DAY = 864e5, now = Date.now(), start = now - days * DAY, pstart = start - days * DAY;
-  const cr = TX.filter((t) => t.amount > 0 && (t.type === "campaign" || t.type === "referral")), ms = (t) => sec(t.createdAt) * 1000;
+  const cr = TX.filter((t) => t.amount > 0 && (t.type === "campaign" || t.type === "referral" || t.type === "bonus")), ms = (t) => sec(t.createdAt) * 1000;
   const cur = cr.filter((t) => ms(t) >= start), prev = cr.filter((t) => ms(t) >= pstart && ms(t) < start), sum = (a) => a.reduce((s, t) => s + t.amount, 0);
   const c = sum(cur), p = sum(prev); $("eNow").textContent = fmt(c); $("ePrev").textContent = `Previous ${days} days: NPR ${fmt(p)}`;
   document.querySelectorAll(".dd").forEach((e) => (e.textContent = days));

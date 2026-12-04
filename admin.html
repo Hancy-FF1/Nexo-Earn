@@ -16,7 +16,12 @@
     <div class="card"><div class="mut small">Pending memberships</div><div class="num" id="c7">…</div></div>
     <div class="card"><div class="mut small">Pending withdrawals</div><div class="num" id="c8">…</div></div>
   </div></section>
-  <section id="s_users" class="hide"><input id="q" placeholder="Search name or email (latest 100)"><div class="card" id="ulist"></div></section>
+  <section id="s_users" class="hide"><input id="q" placeholder="Search name or email (latest 100)">
+    <div class="card hide" id="bonusBox"><b>🎁 Give bonus to: <span id="bonusWho"></span></b>
+      <label>Bonus amount (NPR)</label><input id="bonusAmt" type="number" inputmode="numeric">
+      <label>Message to user (optional)</label><input id="bonusNote" placeholder="e.g. Thank you for inviting friends">
+      <button class="btn" id="bonusGo">Give bonus</button> <button class="btn ghost" id="bonusCancel">Cancel</button></div>
+    <p class="mut small">Tap a user below to give them a bonus.</p><div class="card" id="ulist"></div></section>
   <section id="s_campaigns" class="hide">
     <div class="card"><b id="cfT">New campaign</b><input type="hidden" id="cf_id">
       <label>Title</label><input id="cf_title"><label>Description</label><textarea id="cf_description"></textarea>
@@ -135,7 +140,6 @@ async function reviewReferral(p) {
     if (d === "approve") { S = await getSettings(t); red = await t.get(doc(db, "users", rd.referredUid)); }
     if (d === "approve") {
       need(ru.exists() && red.exists(), "User not found");
-      need(Date.now() - rd.createdAt.toMillis() >= 864e5, "Referral must be at least 24 hours old");
       need(norm(ru.data().email) !== norm(red.data().email), "Same email on both accounts (fraud). Reject instead.");
       credit(t, rd.referrerUid, S.referralCommission ?? 50, "referral", "Verified friend reward", id, "referralEarnings");
       if (red.data().blueTick === true && red.data().membershipStatus === "active") { credit(t, rd.referrerUid, S.creatorReferralBonus ?? 30, "referral", "Blue Tick bonus (friend bought Blue Tick)", id + "_creator", "referralEarnings"); t.update(rref, { creatorBonusPaid: true, creatorBonusPaidAt: TS() }); }
@@ -329,7 +333,25 @@ LOAD.overview = async () => {
 let users = [];
 function drawUsers() { const f = $("q").value.toLowerCase(), b = $("ulist"); b.textContent = "";
   users.filter((u) => (u.email + " " + u.displayName).toLowerCase().includes(f)).forEach((u) =>
-    b.append(mk("div", `${u.blueTick ? "✔ " : ""}${u.displayName} · ${u.email} · ${u.referralCode} · available NPR ${u.availableBalance} · earned NPR ${u.totalEarned}`, "row"))); }
+    { const r = mk("div", `${u.blueTick ? "✔ " : ""}${u.displayName} · ${u.email} · ${u.referralCode} · available NPR ${u.availableBalance} · earned NPR ${u.totalEarned}`, "row"); r.style.cursor = "pointer";
+      r.onclick = () => { BONUS_UID = u.uid; $("bonusWho").textContent = u.displayName + " (" + u.email + ")"; $("bonusAmt").value = ""; $("bonusNote").value = ""; $("bonusBox").classList.remove("hide"); scrollTo(0, 0); };
+      b.append(r); }); }
+let BONUS_UID = "";
+async function giveBonus(uid, amount, note) {
+  const amt = Number(amount); need(uid, "Select a user first");
+  need(Number.isInteger(amt) && amt >= 1 && amt <= 100000, "Bonus must be a whole number from 1 to 100000");
+  const msg = clean(note, 200);
+  await runTransaction(db, async (t) => {
+    const uref = doc(db, "users", uid), u = await t.get(uref); need(u.exists(), "User not found");
+    const ref = "bonus_" + uid + "_" + Date.now();
+    t.set(doc(db, "walletTransactions", ref), { userId: uid, amount: amt, type: "bonus", description: "Bonus" + (msg ? ": " + msg : " from admin"), referenceId: ref, status: "completed", createdAt: TS() });
+    t.update(uref, { availableBalance: INC(amt), totalEarned: INC(amt) });
+    notify(t, uid, "Bonus received", "NPR " + amt + " bonus added to your wallet." + (msg ? " " + msg : ""));
+    logA(t, "bonus_" + amt, uid);
+  });
+}
+$("bonusCancel").onclick = () => { BONUS_UID = ""; $("bonusBox").classList.add("hide"); };
+$("bonusGo").onclick = async () => { try { await giveBonus(BONUS_UID, $("bonusAmt").value, $("bonusNote").value); say("Bonus given.", true); $("bonusBox").classList.add("hide"); BONUS_UID = ""; LOAD.users(); } catch (e) { say(errMsg(e)); } };
 LOAD.users = async () => { users = (await getDocs(query(collection(db, "users"), orderBy("createdAt", "desc"), limit(100)))).docs.map((d) => d.data()); drawUsers(); };
 $("q").oninput = drawUsers;
 

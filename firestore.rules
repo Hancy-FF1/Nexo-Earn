@@ -23,7 +23,7 @@ service cloud.firestore {
     // ---------- Users ----------
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
-      allow create: if signedIn() && request.auth.uid == uid
+      allow create: if verified() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['uid','email','displayName','phone','referralCode','referredByCode','accountStatus','membershipStatus','blueTick','availableBalance','pendingBalance','totalEarned','createdAt'])
         && request.resource.data.uid == uid
         && request.resource.data.email == request.auth.token.email
