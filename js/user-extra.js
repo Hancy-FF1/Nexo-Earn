@@ -42,7 +42,7 @@ async function requestMembership(plan, rawRef) {
 async function requestWithdrawal({ amount, method, holderName, accountId, confirm }) {
   const uid = auth.currentUser.uid, amt = amount === "" ? NaN : Number(amount), name = clean(holderName, 60), acc = clean(accountId, 60);
   need(Number.isInteger(amt), "Amount must be a whole number");
-  need(["esewa", "khalti", "bank"].includes(method), "Choose a payment method");
+  need(method === "esewa", "Khalti and Bank are not available now. Please use eSewa.");
   need(name && acc, "Fill all fields"); need(confirm === true, "Please confirm your details");
   need(!S.maintenance, "Platform is under maintenance");
   need(amt >= S.minWithdrawal && amt <= S.maxWithdrawal, `Amount must be NPR ${S.minWithdrawal} to ${S.maxWithdrawal}`);
